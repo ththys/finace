@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)"]
-VERSION = 3
+VERSION = 4
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -34,6 +34,18 @@ def claude_cmd():
             if os.path.exists(p):
                 exe = p
     return exe
+
+
+def log(msg):
+    """문제를 찾기 위한 기록 (이 폴더의 ask_server.log, 최근 것만)"""
+    try:
+        path = os.path.join(HERE, "ask_server.log")
+        if os.path.exists(path) and os.path.getsize(path) > 200_000:
+            os.replace(path, path + ".old")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except Exception:
+        pass
 
 
 def has_flag(exe, flag):
@@ -151,6 +163,7 @@ class H(BaseHTTPRequestHandler):
             return self._json(400, {"error": "질문이 비었어요"})
         if not exe:
             return self._json(500, {"error": "이 PC 에서 Claude Code(claude) 를 못 찾았어요"})
+        log(f"질문 받음 (모델 {model or '기본'}, 깊이 {effort or '기본'}, 이어서 {bool(sid)})")
         cmd = [exe, "-p", q, "--output-format", "stream-json", "--verbose", "--allowedTools", *TOOLS]
         if sid:
             cmd += ["--resume", str(sid)]
@@ -173,23 +186,32 @@ class H(BaseHTTPRequestHandler):
                     continue
                 try:
                     ev = json.loads(line)
-                    sid = ev.get("session_id") or sid
-                    if ev.get("type") == "system" and ev.get("model"):
-                        turn["model"] = ev["model"]
-                    for b in (ev.get("message") or {}).get("content") or [] if ev.get("type") == "assistant" else []:
-                        if b.get("type") == "tool_use":
-                            inp = b.get("input") or {}
-                            turn["steps"].append(b.get("name", "") + (" – " + str(inp.get("file_path") or inp.get("command") or "")[:80] if inp else ""))
-                        elif b.get("type") == "text" and b.get("text", "").strip():
-                            turn["answer"] = b["text"]
-                    if ev.get("type") == "result" and ev.get("result"):
-                        turn["answer"] = ev["result"]
                 except ValueError:
+                    ev = None
                     line = json.dumps({"type": "log", "text": line.decode("utf-8", "replace")}, ensure_ascii=False).encode()
+                try:
+                    if isinstance(ev, dict):
+                        sid = ev.get("session_id") or sid
+                        if ev.get("type") == "system" and ev.get("model"):
+                            turn["model"] = ev["model"]
+                        msg = ev.get("message") if ev.get("type") == "assistant" else None
+                        for b in (msg.get("content") if isinstance(msg, dict) else None) or []:
+                            if not isinstance(b, dict):
+                                continue
+                            if b.get("type") == "tool_use":
+                                inp = b.get("input") if isinstance(b.get("input"), dict) else {}
+                                turn["steps"].append(str(b.get("name", "")) + (" – " + str(inp.get("file_path") or inp.get("command") or "")[:80] if inp else ""))
+                            elif b.get("type") == "text" and str(b.get("text", "")).strip():
+                                turn["answer"] = b["text"]
+                        if ev.get("type") == "result" and ev.get("result"):
+                            turn["answer"] = ev["result"]
+                except Exception as e:   # 기록용 해석이 실패해도 답은 계속 보냄
+                    log(f"해석 실패: {e!r}")
                 self.wfile.write(line + b"\n")
                 self.wfile.flush()
             p.wait()
-        except (BrokenPipeError, ConnectionResetError):   # 사용자가 창을 닫음 → 중단
+        except Exception as e:   # 사용자가 창을 닫음(연결 끊김) 등 → 중단
+            log(f"질문 처리 중단: {e!r}")
             try:
                 p.kill()
             except Exception:
