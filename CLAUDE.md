@@ -20,7 +20,7 @@ Firebase (Auth + Firestore) = 개인 데이터만: 로그인(구글), 관심종�
 - 개인 정보(이메일·실명·PC 경로·KRX 아이디·다른 프로젝트 이름)는 코드·화면·로그·커밋에 남기지 않는다.
   GitHub 아이디는 주소라서 예외, Firebase 웹 설정값(web/core.js, journal/index.html)은 공개돼도 되는 값.
 
-## 화면 (web/) — 한 전역 스코프를 나눠 쓰는 일반 스크립트 5개 (index.html FILES 순서), 읽는 순서대로
+## 화면 (web/) — 한 전역 스코프를 나눠 쓰는 일반 스크립트 6개 (index.html FILES 순서), 읽는 순서대로
 
 | 파일 | 내용 |
 |---|---|
@@ -28,6 +28,7 @@ Firebase (Auth + Firestore) = 개인 데이터만: 로그인(구글), 관심종�
 | stock.js | 종목 차트: candleView(일·주·월봉, 휠·드래그, 보조지표, 그린 선, 매물대는 보이는 구간·고가~저가 분배), 선/수익률 비교, PER·PBR 밴드, 종목 수급, viewStock·renderStock |
 | market.js | 홈(viewHome·지수 추세·연속 등락 통계 streakStats·시장 체력·내 선 알림), 섹터(RRG), 수급·파생·매크로(viewFlow: 레버리지 ETF 리밸런싱 추정, 내재 vs 실현 변동성) |
 | lists.js | 스크리너(SF 필드·SPRESET), 관심종목(지수 점선·실시간 현재가 30초 갱신), 리포트(prepReports·목표가 레이더·[지금 리포트 받기]) |
+| ai.js | 오른쪽 아래 [Claude에게 묻기] → 집 PC 의 ask_server.py(127.0.0.1:8765)가 `claude -p`(사용자 Pro 구독, kospi 폴더의 CLAUDE.md·kospi.db·notes/)로 답함. 그 PC 브라우저에서만 연결됨 |
 | main.js | 화면 틀 `SHELL`(머리글·메뉴), 투자일지 iframe, ROUTES·route, boot |
 
 - 새 메뉴: main.js 의 SHELL 에 링크 + ROUTES 에 view 함수. view 는 `app.innerHTML` 을 채우고, 로그인 상태에 따라 다시 그릴 함수는 `FB.listeners.push(fn); FB.ready.then(fn)`.
@@ -63,7 +64,7 @@ Firebase (Auth + Firestore) = 개인 데이터만: 로그인(구글), 관심종�
   publish 는 data/** 만 올린다 (index.html·web 은 건드리지 않음). 원격에 남은 옛 파일은 지우지 않는다.
 - `backfill_high_low` 는 예전에 고가·저가 없이 받은 날짜를 채우는 임시 작업(한 번에 700일, 사이트 올린 뒤에 돎). 2026-11-15 기준 약 2,000일 남음(2007~2014). 다 채워지면 지워도 된다.
 - .env (집 PC에만): KRX_ID, KRX_PW, FIREBASE_API_KEY, FIREBASE_PROJECT_ID, JOURNAL_EMAIL, JOURNAL_PASSWORD, GITHUB_TOKEN, DRIVE_EXPORT_DIR(DB 백업 폴더, 선택)
-- Claude Code 분석: 집 PC kospi 폴더에서 `Claude_분석.bat` → Claude Code. 안내는 dashboard/kospi_claude.md(collect.setup_claude_code 가 PC 의 CLAUDE.md 로 복사), 대화 메모는 PC 의 notes/ (저장소에 안 올라감).
+- Claude Code 분석: 집 PC kospi 폴더에서 `Claude_분석.bat` → Claude Code. 안내는 dashboard/kospi_claude.md(collect.setup_claude_code 가 PC 의 CLAUDE.md 로 복사), 대화 메모는 PC 의 notes/ (저장소에 안 올라감). 사이트 연결은 ask_server.py(사이트 주소에서 온 JSON 요청만, localhost 만) — collect.ensure_autostart 가 시작프로그램 kospi_ask.cmd 등록·실행.
 - 리포트 버튼: 집 PC가 `publish_site.setup_actions()` 로 저장소 Secrets 4개와 `state/gh` 토큰을 한 번 넣는다 (토큰에 Actions·Secrets 읽기·쓰기 권한 필요).
 
 ## 고친 뒤 확인 (둘 다 인터넷·로그인 없이 돈다)

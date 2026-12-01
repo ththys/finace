@@ -16,7 +16,7 @@ import requests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = "https://raw.githubusercontent.com/ththys/finace/main/dashboard/"
-FILES = ["collect.py", "db.py", "cloud.py", "flows.py", "flowsite.py", "build_site.py", "publish_site.py", "reports.py", "updater.py", "kospi_claude.md"]
+FILES = ["collect.py", "db.py", "cloud.py", "flows.py", "flowsite.py", "build_site.py", "publish_site.py", "reports.py", "updater.py", "kospi_claude.md", "ask_server.py"]
 NEW_ONLY = ["리포트만.bat", "Claude_분석.bat"]
 
 

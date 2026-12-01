@@ -16,7 +16,7 @@
 /* 화면 코드(web/)를 열 때마다 서버에 새로 확인해서 받는다 → 코드를 고치면 새로고침 한 번에 반영 (빌드 단계 없음).
    이 파일은 고칠 일이 거의 없다: 화면 틀·메뉴는 web/main.js, 나머지는 web/*.js, 모양은 web/style.css */
 (async () => {
-  const FILES = ["style.css", "core.js", "stock.js", "market.js", "lists.js", "main.js"];
+  const FILES = ["style.css", "core.js", "stock.js", "market.js", "lists.js", "ai.js", "main.js"];
   try {
     const src = await Promise.all(FILES.map(f => fetch("web/" + f, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(f + " " + r.status); return r.text(); })));
     FILES.forEach((f, i) => { const el = document.createElement(f.endsWith(".css") ? "style" : "script");
