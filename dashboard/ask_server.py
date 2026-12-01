@@ -20,11 +20,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)"]
-VERSION = 6
+VERSION = 7
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-_HELP = {}
 
 
 def claude_cmd():
@@ -46,16 +45,6 @@ def log(msg):
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
     except Exception:
         pass
-
-
-def has_flag(exe, flag):
-    """이 PC 의 claude 가 그 옵션을 아는지 (버전마다 다름)"""
-    if exe not in _HELP:
-        try:
-            _HELP[exe] = subprocess.run([exe, "--help"], capture_output=True, text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-        except Exception:
-            _HELP[exe] = ""
-    return flag in _HELP[exe]
 
 
 _LOCK = threading.Lock()
@@ -165,13 +154,13 @@ class H(BaseHTTPRequestHandler):
         if not exe:
             return self._json(500, {"error": "이 PC 에서 Claude Code(claude) 를 못 찾았어요"})
         log(f"질문 받음 (모델 {model or '기본'}, 깊이 {effort or '기본'}, 이어서 {bool(sid)})")
-        cmd = [exe, "-p", q, "--output-format", "stream-json", "--verbose", "--allowedTools", *TOOLS]
+        cmd = [exe, "-p", "--output-format", "stream-json", "--verbose", "--allowedTools", *TOOLS]
         if sid:
             cmd += ["--resume", str(sid)]
         if model in MODELS:
             cmd += ["--model", MODELS[model]]
         if effort in EFFORTS:   # 생각하는 깊이
-            cmd += ["--effort", effort] if has_flag(exe, "--effort") else ["--settings", json.dumps({"effortLevel": effort})]
+            cmd += ["--settings", json.dumps({"effortLevel": effort})]
         self.send_response(200)
         self._cors()
         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
@@ -195,8 +184,11 @@ class H(BaseHTTPRequestHandler):
         BUSY[0] += 1
         try:
             log(f"실행: {os.path.basename(exe)} (도구 {len(TOOLS)}개)")
-            p = subprocess.Popen(cmd, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
+            # 질문은 표준입력으로 (명령줄로 넘기면 Windows 에서 한글·줄바꿈·따옴표가 깨질 수 있음)
+            p = subprocess.Popen(cmd, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE, env=env,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            p.stdin.write(q.encode("utf-8"))
+            p.stdin.close()
             threading.Thread(target=beat, daemon=True).start()
             for line in p.stdout:
                 nlines[0] += 1
