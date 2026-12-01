@@ -27,6 +27,7 @@ async function aiAsk(text) {
       let i; while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue;
         let ev; try { ev = JSON.parse(line); } catch { continue; }
         if (ev.session_id) AI.session = ev.session_id;
+        if (ev.type === "system" && ev.model) turn.model = ev.model;
         if (ev.type === "assistant") for (const b of ev.message?.content || []) {
           if (b.type === "tool_use") turn.steps.push((AI_TOOLNAME[b.name] || b.name) + (b.input?.file_path ? " – " + b.input.file_path.split(/[\\/]/).pop() : b.input?.command ? " – " + String(b.input.command).slice(0, 60) : ""));
           if (b.type === "text" && b.text.trim()) turn.answer = b.text; }
@@ -50,6 +51,7 @@ function aiMd(t) {
   if (tbl) out.push(`<div class="tablewrap"><table>${tbl.map((r, i) => `<tr>${r.map(c => i ? `<td>${c}</td>` : `<th>${c}</th>`).join("")}</tr>`).join("")}</table></div>`);
   return out.join("");
 }
+const aiModelName = m => { const x = String(m).match(/(opus|sonnet|haiku|fable|mythos)-(\d+)-(\d+)/i); return x ? x[1][0].toUpperCase() + x[1].slice(1) + " " + x[2] + "." + x[3] : m; };
 function aiRender() {
   const box = $("#aimsgs"); if (!box) return;
   const off = AI.ok === false ? `<div class="aitool" style="color:var(--ink)"><b>집 PC 의 Claude Code 와 연결이 안 돼요.</b><br>
@@ -58,7 +60,7 @@ function aiRender() {
     · 그래도 안 되면 kospi 폴더의 <code>ask_server.py</code> 를 더블클릭.</div>` : "";
   box.innerHTML = off + AI.msgs.map(t => `<div class="aim me">${esc(t.q)}</div>
     ${t.steps.length ? `<div class="aitool">${t.steps.slice(-6).map(s => "· " + esc(s)).join("<br>")}${t.steps.length > 6 ? `<br>· … 외 ${t.steps.length - 6}개` : ""}</div>` : ""}
-    ${t.answer ? `<div class="aim">${aiMd(t.answer)}</div>` : ""}`).join("")
+    ${t.answer ? `<div class="aim">${aiMd(t.answer)}</div>` : ""}${t.model ? `<div class="aitool">모델: ${esc(aiModelName(t.model))}</div>` : ""}`).join("")
     + (AI.busy ? `<div class="aitool">Claude Code 가 데이터를 보는 중… (보통 20초~2분)</div>` : "")
     + (!AI.msgs.length && AI.ok ? `<div class="aitool">집 PC 의 Claude Code 가 kospi.db·사이트 데이터·지난 메모(notes)를 보고 답해요. 지금 보는 화면도 같이 알려 줘요.<br>예) "이 종목 최근 외국인 수급이랑 주가 같이 봐 줘", "이거 기억해: …"</div>` : "");
   box.scrollTop = box.scrollHeight;
@@ -67,7 +69,7 @@ function aiRender() {
 function aiInit() {
   if ($("#aifab")) return;
   document.body.insertAdjacentHTML("beforeend", `<button id="aifab" title="집 PC 의 Claude Code 에게 묻기">Claude에게 묻기</button>
-    <div id="aipanel" hidden><div class="aihead"><b>Claude <small class="muted">집 PC</small></b><select id="aimodel" aria-label="모델">${[["", "기본 모델"], ["sonnet", "Sonnet"], ["opus", "Opus"], ["haiku", "Haiku"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aimodel2", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <div id="aipanel" hidden><div class="aihead"><b>Claude <small class="muted">집 PC</small></b><select id="aimodel" aria-label="모델">${[["", "기본 (Claude Code 설정)"], ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 5.5"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aimodel2", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
       <button id="aiclear" title="새 대화">새 대화</button><button id="aiclose" title="닫기">✕</button></div>
       <div id="aimsgs"></div>
       <form id="aiform"><textarea id="aiq" rows="2" placeholder="무엇이든 물어보세요 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea><button id="aisend" type="submit">보내기</button></form></div>`);
