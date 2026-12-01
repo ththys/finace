@@ -28,7 +28,7 @@ Firebase (Auth + Firestore) = 개인 데이터만: 로그인(구글), 관심종�
 | stock.js | 종목 차트: candleView(일·주·월봉, 휠·드래그, 보조지표, 그린 선, 매물대는 보이는 구간·고가~저가 분배), 선/수익률 비교, PER·PBR 밴드, 종목 수급, viewStock·renderStock |
 | market.js | 홈(viewHome·지수 추세·연속 등락 통계 streakStats·시장 체력·내 선 알림), 섹터(RRG), 수급·파생·매크로(viewFlow: 레버리지 ETF 리밸런싱 추정, 내재 vs 실현 변동성) |
 | lists.js | 스크리너(SF 필드·SPRESET), 관심종목(지수 점선·실시간 현재가 30초 갱신), 리포트(prepReports·목표가 레이더·[지금 리포트 받기]) |
-| ai.js | 오른쪽 아래 [Claude에게 묻기] → 집 PC 의 ask_server.py(127.0.0.1:8765)가 `claude -p`(사용자 Pro 구독, kospi 폴더의 CLAUDE.md·kospi.db·notes/)로 답함. 그 PC 브라우저에서만 연결됨 |
+| ai.js | 오른쪽 아래 [Claude에게 묻기] → 집 PC 의 ask_server.py(127.0.0.1:8765)가 `claude -p`(사용자 Pro 구독, kospi 폴더의 CLAUDE.md·kospi.db·notes/)로 답함. 그 PC 브라우저에서만 연결됨. 오른쪽 사이드바(본문을 밀어냄, 너비 조절), 지난 대화는 PC 의 chats/*.json (ask_server /chats·/chat·/chat/delete). ask_server VERSION 올리면 collect 가 옛 것을 끄고 새로 켬 |
 | main.js | 화면 틀 `SHELL`(머리글·메뉴), 투자일지 iframe, ROUTES·route, boot |
 
 - 새 메뉴: main.js 의 SHELL 에 링크 + ROUTES 에 view 함수. view 는 `app.innerHTML` 을 채우고, 로그인 상태에 따라 다시 그릴 함수는 `FB.listeners.push(fn); FB.ready.then(fn)`.

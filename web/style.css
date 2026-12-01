@@ -295,23 +295,25 @@ nav.menu .navgrp{font-size:10px;font-weight:700;color:var(--faint);letter-spacin
 #c1 .u-over{cursor:crosshair}
 .indchips .chip[data-g="4"] b{min-width:0}
 
-/* Claude 에게 묻기 */
+/* Claude 에게 묻기 — 오른쪽 사이드바 */
 #aifab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:50;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:10px 16px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
-#aipanel{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:51;width:min(460px,calc(100vw - 32px));height:min(640px,calc(100vh - 100px));background:var(--card);color:var(--ink);border:1px solid var(--rule);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.3);display:flex;flex-direction:column;overflow:hidden}
+#aipanel{position:fixed;top:0;right:0;bottom:0;z-index:51;background:var(--card);color:var(--ink);border-left:1px solid var(--rule);display:flex;flex-direction:column;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
 #aipanel[hidden]{display:none}
+#aigrip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:2}
+#aigrip:hover{background:color-mix(in srgb,var(--accent) 30%,transparent)}
 .aihead{display:flex;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--rule)}
 .aihead b{margin-right:auto}
-.aihead select{max-width:30%;font-size:12px}
-.aihead button,#aiset button,#aiform button{border:1px solid var(--rule);background:var(--paper);border-radius:6px;padding:3px 8px;cursor:pointer}
-#aiset{padding:8px 10px;border-bottom:1px solid var(--rule)}
-#aiset input{border:1px solid var(--rule);background:var(--paper);border-radius:6px;padding:4px 6px}
-#aimsgs{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:13.5px;line-height:1.55}
+.aiopts select{flex:1;min-width:0;font-size:12px}
+.aihead button,#aiform button,.aichat button{border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:6px;padding:3px 8px;cursor:pointer;white-space:nowrap}
+#ailistb.on{background:var(--ink);color:var(--paper)}
+#aimsgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.6}
 .aim{align-self:flex-start;max-width:100%;min-width:0}
 .aim.me{align-self:flex-end;background:var(--sel);border-radius:10px;padding:6px 10px;white-space:pre-wrap;max-width:85%}
-.aim table{font-size:12px}
+.aim table{font-size:12.5px}
 .aitool{font-size:12px;color:var(--faint)}
+.aichat{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px;border:1px solid var(--rule);border-radius:8px;cursor:pointer}
+.aichat:hover,.aichat.cur{border-color:var(--accent)}
+.aichat div{min-width:0;overflow:hidden;text-overflow:ellipsis}
 #aiform{display:flex;gap:6px;padding:8px;border-top:1px solid var(--rule)}
-#aiq{flex:1;min-width:0;resize:none;border:1px solid var(--rule);background:var(--paper);border-radius:8px;padding:6px 8px;font:inherit}
-#aipanel.big{width:min(1000px,calc(100vw - 32px));height:calc(100vh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
-#aipanel.big #aimsgs{font-size:15px}
-#aipanel.big .aim table{font-size:13.5px}
+#aiq{flex:1;min-width:0;resize:vertical;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit}

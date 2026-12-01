@@ -1,7 +1,8 @@
 /* ---------------- Claude에게 묻기 → 집 PC 의 Claude Code (내 Pro 구독) ----------------
    집 PC 의 dashboard/ask_server.py(127.0.0.1:8765)가 `claude -p` 를 kospi 폴더에서 실행 → CLAUDE.md·kospi.db·notes/ 를 읽고 답함.
    그 PC 의 브라우저에서만 연결됨. 진행 상황은 줄 단위 JSON(stream-json) 으로 받음 */
-const AI = { msgs: [], busy: false, session: null, ok: null, ctl: null };
+const AI = { msgs: [], busy: false, session: null, ok: null, ctl: null, cid: null, view: "chat", list: null };
+const newCid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const AI_URL = "http://127.0.0.1:8765";
 const AI_TOOLNAME = { Read: "파일 읽기", Glob: "파일 찾기", Grep: "내용 찾기", Bash: "계산·조회", Write: "메모 쓰기", Edit: "메모 고치기" };
 async function aiPing() {
@@ -20,7 +21,7 @@ async function aiAsk(text) {
   AI.ctl = new AbortController();
   try {
     const r = await fetch(AI_URL + "/ask", { method: "POST", headers: { "content-type": "application/json" }, signal: AI.ctl.signal,
-      body: JSON.stringify({ q: aiContext() + text, session: AI.session, model: store.get("aimodel2", "") || undefined, effort: store.get("aieffort", "") || undefined }) });
+      body: JSON.stringify({ q: aiContext() + text, shown: text, cid: AI.cid ||= newCid(), session: AI.session, model: store.get("aimodel2", "") || undefined, effort: store.get("aieffort", "") || undefined }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "HTTP " + r.status);
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
     for (;;) { const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
@@ -35,7 +36,7 @@ async function aiAsk(text) {
         if (ev.type === "log" && /error|오류|login|로그인/i.test(ev.text)) turn.steps.push("⚠ " + ev.text.slice(0, 160));
         aiRender(); } }
   } catch (e) { turn.answer = e.name === "AbortError" ? "(중단했어요)" : "⚠ 연결 오류: " + e.message; }
-  AI.busy = false; AI.ctl = null; aiRender();
+  AI.busy = false; AI.ctl = null; AI.list = null; aiRender();
 }
 /* 간단 마크다운: 굵게·목록·표·줄바꿈 */
 function aiMd(t) {
@@ -52,8 +53,26 @@ function aiMd(t) {
   return out.join("");
 }
 const aiModelName = m => { const x = String(m).match(/(opus|sonnet|haiku|fable|mythos)-(\d+)-(\d+)/i); return x ? x[1][0].toUpperCase() + x[1].slice(1) + " " + x[2] + "." + x[3] : m; };
+async function aiShowList() {
+  AI.view = "list"; aiRender();
+  try { const r = await fetch(AI_URL + "/chats"); AI.list = r.ok ? await r.json() : "old"; } catch { AI.list = "off"; }
+  aiRender();
+}
+async function aiOpen(id) {
+  try { const c = await (await fetch(AI_URL + "/chat?id=" + encodeURIComponent(id))).json();
+    AI.cid = c.id; AI.session = c.session; AI.msgs = (c.turns || []).map(t => ({ ...t, effort: { low: "낮음", medium: "보통", high: "높음", xhigh: "아주 높음", max: "최대" }[t.effort] || t.effort, steps: (t.steps || []).map(x => x.replace(/^(\w+)/, m => AI_TOOLNAME[m] || m)) })); AI.view = "chat"; aiRender(); } catch {}
+}
 function aiRender() {
   const box = $("#aimsgs"); if (!box) return;
+  $("#ailistb")?.classList.toggle("on", AI.view === "list");
+  if (AI.view === "list") {
+    const L = AI.list;
+    box.innerHTML = `<div class="aitool"><b>지난 대화</b> · 누르면 이어서 물을 수 있어요 (집 PC 의 kospi\\chats 폴더에 저장)</div>` + (L == null ? `<div class="aitool">불러오는 중…</div>`
+      : L === "off" ? `<div class="aitool">집 PC 연결이 안 돼요.</div>` : L === "old" ? `<div class="aitool">집 PC 의 연결 프로그램이 옛 버전이에요. kospi.bat 을 한 번 돌리거나 재부팅하면 대화 기록이 생겨요.</div>`
+      : !L.length ? `<div class="aitool">아직 저장된 대화가 없어요.</div>`
+      : L.map(c => `<div class="aichat${c.id === AI.cid ? " cur" : ""}" data-id="${esc(c.id)}"><div><b>${esc(c.title || "(제목 없음)")}</b><small class="muted"> · ${esc(c.updated || "")} · ${c.n}번</small></div><button data-del="${esc(c.id)}" title="지우기">🗑</button></div>`).join(""));
+    return;
+  }
   const off = AI.ok === false ? `<div class="aitool" style="color:var(--ink)"><b>집 PC 의 Claude Code 와 연결이 안 돼요.</b><br>
     · 이 기능은 <b>집 PC 의 브라우저</b>에서만 돼요 (내 Pro 구독으로 그 PC 의 Claude Code 가 답함).<br>
     · 집 PC 라면: kospi.bat 을 한 번 돌리면 연결 프로그램이 켜지고, 그다음부터는 컴퓨터 켤 때 저절로 켜져요.<br>
@@ -66,22 +85,39 @@ function aiRender() {
   box.scrollTop = box.scrollHeight;
   const b = $("#aisend"); if (b) { b.textContent = AI.busy ? "멈춤" : "보내기"; }
 }
+function aiLayout() {   // 사이드바가 열리면 본문을 그만큼 왼쪽으로 (가리지 않게). 좁은 화면은 전체 덮기
+  const p = $("#aipanel"), open = p && !p.hidden, w = store.get("aiw", 460), wide = innerWidth >= 900;
+  if (p) p.style.width = wide ? w + "px" : "100vw";
+  document.body.style.paddingRight = open && wide ? w + "px" : "";
+  requestAnimationFrame(() => dispatchEvent(new Event("resize")));
+}
 function aiInit() {
   if ($("#aifab")) return;
   document.body.insertAdjacentHTML("beforeend", `<button id="aifab" title="집 PC 의 Claude Code 에게 묻기">Claude에게 묻기</button>
-    <div id="aipanel" hidden><div class="aihead"><b>Claude <small class="muted">집 PC</small></b><select id="aimodel" aria-label="모델">${[["", "기본 (Claude Code 설정)"], ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 5.5"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aimodel2", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
-      <select id="aieffort" aria-label="생각 깊이" title="생각 깊이 (높을수록 꼼꼼하지만 느리고 사용량이 많아요)">${[["", "깊이: 기본"], ["low", "깊이: 낮음"], ["medium", "깊이: 보통"], ["high", "깊이: 높음"], ["xhigh", "깊이: 아주 높음"], ["max", "깊이: 최대"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aieffort", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
-      <button id="aiclear" title="새 대화">새 대화</button><button id="aibig" title="크게/작게">⤢</button><button id="aiclose" title="닫기">✕</button></div>
+    <aside id="aipanel" hidden><div id="aigrip" title="끌어서 너비 조절"></div>
+      <div class="aihead"><button id="ailistb" title="지난 대화">☰ 대화</button><b>Claude <small class="muted">집 PC</small></b>
+        <button id="aiclear" title="새 대화">＋ 새 대화</button><button id="aiclose" title="닫기">✕</button></div>
+      <div class="aihead aiopts"><select id="aimodel" aria-label="모델">${[["", "모델: 기본 (Claude Code 설정)"], ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 5.5"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aimodel2", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <select id="aieffort" aria-label="생각 깊이" title="생각 깊이 (높을수록 꼼꼼하지만 느리고 사용량이 많아요)">${[["", "깊이: 기본"], ["low", "깊이: 낮음"], ["medium", "깊이: 보통"], ["high", "깊이: 높음"], ["xhigh", "깊이: 아주 높음"], ["max", "깊이: 최대"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aieffort", "") ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div id="aimsgs"></div>
-      <form id="aiform"><textarea id="aiq" rows="2" placeholder="무엇이든 물어보세요 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea><button id="aisend" type="submit">보내기</button></form></div>`);
-  $("#aifab").onclick = async () => { $("#aipanel").hidden = false; $("#aifab").hidden = true; await aiPing(); aiRender(); $("#aiq").focus(); };
-  const big = on => { $("#aipanel").classList.toggle("big", on); store.set("aibig", on); };
-  big(store.get("aibig", false));
-  $("#aibig").onclick = () => big(!$("#aipanel").classList.contains("big"));
-  $("#aiclose").onclick = () => { $("#aipanel").hidden = true; $("#aifab").hidden = false; };
-  $("#aiclear").onclick = () => { if (!AI.busy) { AI.msgs = []; AI.session = null; aiRender(); } };
+      <form id="aiform"><textarea id="aiq" rows="3" placeholder="무엇이든 물어보세요 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea><button id="aisend" type="submit">보내기</button></form></aside>`);
+  const open = on => { $("#aipanel").hidden = !on; $("#aifab").hidden = on; store.set("aiopen", on); aiLayout(); };
+  $("#aifab").onclick = async () => { open(true); await aiPing(); aiRender(); $("#aiq").focus(); };
+  $("#aiclose").onclick = () => open(false);
+  $("#aiclear").onclick = () => { if (!AI.busy) { AI.msgs = []; AI.session = null; AI.cid = null; AI.view = "chat"; aiRender(); $("#aiq").focus(); } };
+  $("#ailistb").onclick = () => AI.view === "list" ? (AI.view = "chat", aiRender()) : aiShowList();
+  $("#aimsgs").onclick = async e => { const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation();
+      await fetch(AI_URL + "/chat/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: d.dataset.del }) }).catch(() => {});
+      if (AI.cid === d.dataset.del) { AI.cid = null; AI.session = null; AI.msgs = []; } return aiShowList(); }
+    const c = e.target.closest(".aichat"); if (c && !AI.busy) aiOpen(c.dataset.id); };
   $("#aimodel").onchange = e => store.set("aimodel2", e.target.value);
   $("#aieffort").onchange = e => store.set("aieffort", e.target.value);
-  $("#aiform").onsubmit = e => { e.preventDefault(); if (AI.busy) { AI.ctl?.abort(); return; } const q = $("#aiq").value; $("#aiq").value = ""; aiAsk(q); };
+  $("#aiform").onsubmit = e => { e.preventDefault(); if (AI.busy) { AI.ctl?.abort(); return; } const q = $("#aiq").value; $("#aiq").value = ""; AI.view = "chat"; aiAsk(q); };
   $("#aiq").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!AI.busy) $("#aiform").requestSubmit(); } };
+  // 너비 조절
+  $("#aigrip").onpointerdown = e => { e.preventDefault(); const move = ev => { store.set("aiw", Math.round(Math.min(innerWidth * 0.7, Math.max(320, innerWidth - ev.clientX)))); aiLayout(); };
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); };
+  addEventListener("resize", () => { const p = $("#aipanel"); if (p && !p.hidden) { const w = store.get("aiw", 460), wide = innerWidth >= 900; p.style.width = wide ? w + "px" : "100vw"; document.body.style.paddingRight = wide ? w + "px" : ""; } });
+  if (store.get("aiopen", false)) { open(true); aiPing().then(aiRender); }
 }
