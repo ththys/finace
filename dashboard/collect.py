@@ -469,6 +469,20 @@ def single_run():
     return False
 
 
+def setup_claude_code():
+    """Claude Code 로 이 폴더를 분석할 때 읽는 안내(CLAUDE.md)와 메모 폴더(notes/). 안내는 저장소 것(kospi_claude.md)으로 맞춤"""
+    src, dst = os.path.join(HERE, "kospi_claude.md"), os.path.join(HERE, "CLAUDE.md")
+    if os.path.exists(src):
+        new = open(src, encoding="utf-8").read()
+        if not os.path.exists(dst) or open(dst, encoding="utf-8").read() != new:
+            open(dst, "w", encoding="utf-8").write(new)
+    notes = os.path.join(HERE, "notes")
+    os.makedirs(os.path.join(notes, "종목"), exist_ok=True)
+    idx = os.path.join(notes, "INDEX.md")
+    if not os.path.exists(idx):
+        open(idx, "w", encoding="utf-8").write("# 내 투자 메모 (Claude 가 대화 때마다 읽고 고침)\n\n## 관점·원칙\n\n## 보유·관심 종목\n\n## 최근 결론\n")
+
+
 def ensure_autostart():
     """Windows: 컴퓨터 켜고 로그인하면 kospi_update.bat 자동 실행 + 매일 18시 실행. 없을 때만 한 번 만들어 둠 (관리자 권한 필요 없음)"""
     if os.name != "nt":
@@ -504,6 +518,7 @@ if __name__ == "__main__":
     if single_run():
         sys.exit(0)
     step("자동 실행 등록", ensure_autostart)
+    step("Claude Code 안내 파일", setup_claude_code)
     if "--now" in sys.argv:
         sys.argv.remove("--now")
     main()
