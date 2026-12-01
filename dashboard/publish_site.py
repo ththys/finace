@@ -86,6 +86,7 @@ def publish(files, token, message):
     changed = [p for p, b in files.items() if remote.get(p) != git_sha(b)]
     if not changed:
         print("사이트: 바뀐 파일 없음")
+        publish.left = 0
         return 0
     # 순서: 요약 파일 → 종목별 묶음 파일(최근 것부터: M2026-11 → Y2025 → …)
     big = lambda p: p.startswith(("data/ohlc/", "data/fund/"))
@@ -138,6 +139,7 @@ def publish(files, token, message):
     print(flush=True)
     print(f"사이트: {len(changed)}개 파일 올림 ({total / 1024:,.0f} KB) → https://{REPO.split('/')[0]}.github.io/{REPO.split('/')[1]}/"
           + (f"\n  남은 {len(later)}개는 다음 실행(1시간 뒤 이후) 때 이어서 올려요." if later else ""))
+    publish.left = len(later)
     return len(changed)
 
 
@@ -215,10 +217,37 @@ def main():
         return
     import build_site
     out = os.path.join(HERE, "site_data")
+    mark = os.path.join(out, ".fingerprint")
+    fp = fingerprint(os.path.join(HERE, "kospi.db"))
+    if fp and os.path.exists(mark) and open(mark).read() == fp:
+        print("사이트: 지난번 올린 뒤 바뀐 데이터가 없어서 다시 만들지 않아요.")
+        return
     print("사이트 파일 만드는 중...", flush=True)
     meta = build_site.build(os.path.join(HERE, "kospi.db"), out)
+    publish.left = None
     publish(collect_files(out), token, f"Site data {meta['asof']}")
     push_stock_flows()
+    if fp and publish.left == 0:   # 다 올렸을 때만 기억 (남은 파일이 있으면 다음에 다시)
+        open(mark, "w").write(fp)
+
+
+def fingerprint(db_path):
+    """DB 내용이 바뀌었는지 빠르게 보는 지문 (표마다 행 수·마지막 날짜 + 사이트 만드는 코드). 실패하면 None → 항상 다시 만듦"""
+    import sqlite3
+    try:
+        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        parts = []
+        for t, extra in (("prices", ", COUNT(high), SUM(close)"), ("fund", ""), ("flow", ""), ("etf", ""), ("macro", ", SUM(value)"),
+                         ("stflow", ""), ("stown", ""), ("opt", ""), ("stocks", ", SUM(market_cap), MAX(updated)")):
+            col = "updated" if t == "stocks" else "date"
+            parts.append(repr(con.execute(f"SELECT COUNT(*), MAX({col}){extra} FROM {t}").fetchone()))
+        con.close()
+        for f in ("build_site.py", "flowsite.py"):
+            parts.append(hashlib.sha1(open(os.path.join(HERE, f), "rb").read()).hexdigest())
+        return hashlib.sha1("|".join(parts).encode()).hexdigest()
+    except Exception as e:
+        print(f"  (데이터 지문 확인 실패, 그냥 다시 만들어요: {e})")
+        return None
 
 
 if __name__ == "__main__":
