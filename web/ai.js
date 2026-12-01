@@ -71,10 +71,13 @@ function aiInit() {
   document.body.insertAdjacentHTML("beforeend", `<button id="aifab" title="집 PC 의 Claude Code 에게 묻기">Claude에게 묻기</button>
     <div id="aipanel" hidden><div class="aihead"><b>Claude <small class="muted">집 PC</small></b><select id="aimodel" aria-label="모델">${[["", "기본 (Claude Code 설정)"], ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 5.5"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aimodel2", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
       <select id="aieffort" aria-label="생각 깊이" title="생각 깊이 (높을수록 꼼꼼하지만 느리고 사용량이 많아요)">${[["", "깊이: 기본"], ["low", "깊이: 낮음"], ["medium", "깊이: 보통"], ["high", "깊이: 높음"], ["xhigh", "깊이: 아주 높음"], ["max", "깊이: 최대"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aieffort", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
-      <button id="aiclear" title="새 대화">새 대화</button><button id="aiclose" title="닫기">✕</button></div>
+      <button id="aiclear" title="새 대화">새 대화</button><button id="aibig" title="크게/작게">⤢</button><button id="aiclose" title="닫기">✕</button></div>
       <div id="aimsgs"></div>
       <form id="aiform"><textarea id="aiq" rows="2" placeholder="무엇이든 물어보세요 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea><button id="aisend" type="submit">보내기</button></form></div>`);
   $("#aifab").onclick = async () => { $("#aipanel").hidden = false; $("#aifab").hidden = true; await aiPing(); aiRender(); $("#aiq").focus(); };
+  const big = on => { $("#aipanel").classList.toggle("big", on); store.set("aibig", on); };
+  big(store.get("aibig", false));
+  $("#aibig").onclick = () => big(!$("#aipanel").classList.contains("big"));
   $("#aiclose").onclick = () => { $("#aipanel").hidden = true; $("#aifab").hidden = false; };
   $("#aiclear").onclick = () => { if (!AI.busy) { AI.msgs = []; AI.session = null; aiRender(); } };
   $("#aimodel").onchange = e => store.set("aimodel2", e.target.value);
