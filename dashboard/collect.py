@@ -508,6 +508,22 @@ def ensure_autostart():
                     w.write(text)
                 if path == f and cur is None:
                     print("자동 실행 등록: 컴퓨터를 켜고 로그인하면 데이터 업데이트가 저절로 돌아요 (시작프로그램)")
+    # 사이트 [Claude에게 묻기] ↔ Claude Code 연결 프로그램: 로그인할 때 창 없이 켜지게 + 지금 안 켜져 있으면 켬
+    try:
+        import ask_server
+        if ask_server.claude_cmd() and os.path.isdir(startup):
+            pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+            text = f'@echo off\r\nstart "" "{pyw if os.path.exists(pyw) else sys.executable}" "{os.path.join(HERE, "ask_server.py")}"\r\n'
+            f2 = os.path.join(startup, "kospi_ask.cmd")
+            cur = open(f2, encoding="mbcs", newline="").read() if os.path.exists(f2) else None
+            if cur != text:
+                with open(f2, "w", encoding="mbcs", newline="") as w:
+                    w.write(text)
+                print("사이트 ↔ Claude Code 연결: 컴퓨터 켜면 자동으로 켜지게 등록")
+        if ask_server.start_background():
+            print("사이트 ↔ Claude Code 연결 켬 (이 PC 브라우저에서 사이트의 [Claude에게 묻기] 사용)")
+    except ImportError:
+        pass
     if not has("kospi_update_1800"):
         r = subprocess.run(["schtasks", "/Create", "/TN", "kospi_update_1800", "/TR", f'"{bat}"', "/SC", "DAILY", "/ST", "18:00", "/F"], capture_output=True)
         if r.returncode == 0:

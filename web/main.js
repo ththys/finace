@@ -74,6 +74,7 @@ const SHELL = `<header class="wrap mast">
 </footer>`;
 async function boot() {
   document.body.innerHTML = SHELL;
+  if (typeof aiInit === "function") aiInit();
   try {
     S.meta = await getJSON("meta.json");  // 먼저 받아야 나머지 주소에 데이터 버전이 붙음
     const [stocks, home] = await Promise.all([getJSON("stocks.json"), getJSON("home.json")]);
