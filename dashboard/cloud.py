@@ -63,7 +63,8 @@ def _headers():
 
 def _check(r):
     if r.status_code == 403:
-        raise RuntimeError("Firebase 권한 없음: Firestore 규칙에 이 컬렉션과 계정이 허용돼 있는지 확인하세요.")
+        raise RuntimeError("Firebase 권한 없음: Firestore 규칙의 메일 목록에 이 PC 계정 "
+                           f"'{os.environ.get('JOURNAL_EMAIL', '')}' 을 똑같이(대소문자까지) 넣어 주세요.")
     r.raise_for_status()
     return r
 
