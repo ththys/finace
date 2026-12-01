@@ -17,7 +17,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)"]
-VERSION = 1
+VERSION = 2
+MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+_HELP = {}
 
 
 def claude_cmd():
@@ -27,6 +30,16 @@ def claude_cmd():
             if os.path.exists(p):
                 exe = p
     return exe
+
+
+def has_flag(exe, flag):
+    """이 PC 의 claude 가 그 옵션을 아는지 (버전마다 다름)"""
+    if exe not in _HELP:
+        try:
+            _HELP[exe] = subprocess.run([exe, "--help"], capture_output=True, text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        except Exception:
+            _HELP[exe] = ""
+    return flag in _HELP[exe]
 
 
 class H(BaseHTTPRequestHandler):
@@ -76,7 +89,7 @@ class H(BaseHTTPRequestHandler):
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         except ValueError:
             return self._json(400, {"error": "잘못된 요청"})
-        q, sid, model = str(req.get("q", "")).strip(), req.get("session"), req.get("model")
+        q, sid, model, effort = str(req.get("q", "")).strip(), req.get("session"), req.get("model"), req.get("effort")
         exe = claude_cmd()
         if not q:
             return self._json(400, {"error": "질문이 비었어요"})
@@ -85,8 +98,10 @@ class H(BaseHTTPRequestHandler):
         cmd = [exe, "-p", q, "--output-format", "stream-json", "--verbose", "--allowedTools", *TOOLS]
         if sid:
             cmd += ["--resume", str(sid)]
-        if model in ("sonnet", "opus", "haiku"):
-            cmd += ["--model", model]
+        if model in MODELS:
+            cmd += ["--model", MODELS[model]]
+        if effort in EFFORTS:   # 생각하는 깊이
+            cmd += ["--effort", effort] if has_flag(exe, "--effort") else ["--settings", json.dumps({"effortLevel": effort})]
         self.send_response(200)
         self._cors()
         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")

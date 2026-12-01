@@ -16,11 +16,11 @@ function aiContext() {   // 지금 보는 화면을 질문 앞에 붙여 줌 ('�
 async function aiAsk(text) {
   if (AI.busy || !text.trim()) return;
   if (!(await aiPing())) { aiRender(); return; }
-  AI.busy = true; const turn = { q: text, steps: [], answer: "" }; AI.msgs.push(turn); aiRender();
+  AI.busy = true; const turn = { q: text, steps: [], answer: "", effort: { low: "낮음", medium: "보통", high: "높음", xhigh: "아주 높음", max: "최대" }[store.get("aieffort", "")] }; AI.msgs.push(turn); aiRender();
   AI.ctl = new AbortController();
   try {
     const r = await fetch(AI_URL + "/ask", { method: "POST", headers: { "content-type": "application/json" }, signal: AI.ctl.signal,
-      body: JSON.stringify({ q: aiContext() + text, session: AI.session, model: store.get("aimodel2", "") || undefined }) });
+      body: JSON.stringify({ q: aiContext() + text, session: AI.session, model: store.get("aimodel2", "") || undefined, effort: store.get("aieffort", "") || undefined }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "HTTP " + r.status);
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
     for (;;) { const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
@@ -60,7 +60,7 @@ function aiRender() {
     · 그래도 안 되면 kospi 폴더의 <code>ask_server.py</code> 를 더블클릭.</div>` : "";
   box.innerHTML = off + AI.msgs.map(t => `<div class="aim me">${esc(t.q)}</div>
     ${t.steps.length ? `<div class="aitool">${t.steps.slice(-6).map(s => "· " + esc(s)).join("<br>")}${t.steps.length > 6 ? `<br>· … 외 ${t.steps.length - 6}개` : ""}</div>` : ""}
-    ${t.answer ? `<div class="aim">${aiMd(t.answer)}</div>` : ""}${t.model ? `<div class="aitool">모델: ${esc(aiModelName(t.model))}</div>` : ""}`).join("")
+    ${t.answer ? `<div class="aim">${aiMd(t.answer)}</div>` : ""}${t.model ? `<div class="aitool">모델: ${esc(aiModelName(t.model))}${t.effort ? " · 깊이 " + esc(t.effort) : ""}</div>` : ""}`).join("")
     + (AI.busy ? `<div class="aitool">Claude Code 가 데이터를 보는 중… (보통 20초~2분)</div>` : "")
     + (!AI.msgs.length && AI.ok ? `<div class="aitool">집 PC 의 Claude Code 가 kospi.db·사이트 데이터·지난 메모(notes)를 보고 답해요. 지금 보는 화면도 같이 알려 줘요.<br>예) "이 종목 최근 외국인 수급이랑 주가 같이 봐 줘", "이거 기억해: …"</div>` : "");
   box.scrollTop = box.scrollHeight;
@@ -70,6 +70,7 @@ function aiInit() {
   if ($("#aifab")) return;
   document.body.insertAdjacentHTML("beforeend", `<button id="aifab" title="집 PC 의 Claude Code 에게 묻기">Claude에게 묻기</button>
     <div id="aipanel" hidden><div class="aihead"><b>Claude <small class="muted">집 PC</small></b><select id="aimodel" aria-label="모델">${[["", "기본 (Claude Code 설정)"], ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 5.5"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aimodel2", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <select id="aieffort" aria-label="생각 깊이" title="생각 깊이 (높을수록 꼼꼼하지만 느리고 사용량이 많아요)">${[["", "깊이: 기본"], ["low", "깊이: 낮음"], ["medium", "깊이: 보통"], ["high", "깊이: 높음"], ["xhigh", "깊이: 아주 높음"], ["max", "깊이: 최대"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aieffort", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
       <button id="aiclear" title="새 대화">새 대화</button><button id="aiclose" title="닫기">✕</button></div>
       <div id="aimsgs"></div>
       <form id="aiform"><textarea id="aiq" rows="2" placeholder="무엇이든 물어보세요 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea><button id="aisend" type="submit">보내기</button></form></div>`);
@@ -77,6 +78,7 @@ function aiInit() {
   $("#aiclose").onclick = () => { $("#aipanel").hidden = true; $("#aifab").hidden = false; };
   $("#aiclear").onclick = () => { if (!AI.busy) { AI.msgs = []; AI.session = null; aiRender(); } };
   $("#aimodel").onchange = e => store.set("aimodel2", e.target.value);
+  $("#aieffort").onchange = e => store.set("aieffort", e.target.value);
   $("#aiform").onsubmit = e => { e.preventDefault(); if (AI.busy) { AI.ctl?.abort(); return; } const q = $("#aiq").value; $("#aiq").value = ""; aiAsk(q); };
   $("#aiq").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!AI.busy) $("#aiform").requestSubmit(); } };
 }

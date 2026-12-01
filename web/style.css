@@ -301,6 +301,7 @@ nav.menu .navgrp{font-size:10px;font-weight:700;color:var(--faint);letter-spacin
 #aipanel[hidden]{display:none}
 .aihead{display:flex;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--rule)}
 .aihead b{margin-right:auto}
+.aihead select{max-width:30%;font-size:12px}
 .aihead button,#aiset button,#aiform button{border:1px solid var(--rule);background:var(--paper);border-radius:6px;padding:3px 8px;cursor:pointer}
 #aiset{padding:8px 10px;border-bottom:1px solid var(--rule)}
 #aiset input{border:1px solid var(--rule);background:var(--paper);border-radius:6px;padding:4px 6px}
