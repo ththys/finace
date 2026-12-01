@@ -8,16 +8,20 @@ python ask_server.py        # 보통은 컴퓨터 켤 때 자동으로 창 없�
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)"]
-VERSION = 2
+VERSION = 3
+CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 _HELP = {}
@@ -40,6 +44,41 @@ def has_flag(exe, flag):
         except Exception:
             _HELP[exe] = ""
     return flag in _HELP[exe]
+
+
+_LOCK = threading.Lock()
+
+
+def _chat_path(cid):
+    return os.path.join(CHATS, re.sub(r"[^A-Za-z0-9_-]", "", str(cid))[:64] + ".json")
+
+
+def chat_load(cid):
+    try:
+        return json.load(open(_chat_path(cid), encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def chat_save_turn(cid, turn, session):
+    with _LOCK:
+        os.makedirs(CHATS, exist_ok=True)
+        c = chat_load(cid) or {"id": cid, "title": turn["q"][:60], "created": turn["at"], "turns": []}
+        c["turns"].append(turn)
+        c["updated"], c["session"] = turn["at"], session or c.get("session")
+        tmp = _chat_path(cid) + ".tmp"
+        json.dump(c, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+        os.replace(tmp, _chat_path(cid))
+
+
+def chat_list():
+    out = []
+    for f in os.listdir(CHATS) if os.path.isdir(CHATS) else []:
+        if f.endswith(".json"):
+            c = chat_load(f[:-5])
+            if c:
+                out.append({"id": c["id"], "title": c.get("title"), "updated": c.get("updated"), "n": len(c.get("turns", []))})
+    return sorted(out, key=lambda x: x.get("updated") or "", reverse=True)[:200]
 
 
 class H(BaseHTTPRequestHandler):
@@ -78,18 +117,35 @@ class H(BaseHTTPRequestHandler):
             return self._json(403, {"error": "허용되지 않은 주소"})
         if self.path.startswith("/ping"):
             return self._json(200, {"ok": True, "claude": bool(claude_cmd()), "version": VERSION})
+        if self.path.startswith("/chats"):
+            return self._json(200, chat_list())
+        m = re.match(r"^/chat\?id=([A-Za-z0-9_-]+)$", self.path)
+        if m:
+            c = chat_load(m.group(1))
+            return self._json(200 if c else 404, c or {"error": "없음"})
         self._json(404, {"error": "없음"})
 
     def do_POST(self):
         if not self._origin_ok() or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
             return self._json(403, {"error": "허용되지 않은 요청"})
-        if self.path != "/ask":
-            return self._json(404, {"error": "없음"})
         try:
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         except ValueError:
             return self._json(400, {"error": "잘못된 요청"})
+        if self.path == "/chat/delete":
+            try:
+                os.remove(_chat_path(req.get("id", "")))
+            except OSError:
+                pass
+            return self._json(200, {"ok": True})
+        if self.path == "/quit":   # 새 버전으로 바꿀 때
+            threading.Thread(target=lambda: (time.sleep(0.3), os._exit(0)), daemon=True).start()
+            return self._json(200, {"ok": True})
+        if self.path != "/ask":
+            return self._json(404, {"error": "없음"})
         q, sid, model, effort = str(req.get("q", "")).strip(), req.get("session"), req.get("model"), req.get("effort")
+        cid, shown_q = req.get("cid"), str(req.get("shown") or req.get("q", "")).strip()
+        turn = {"q": shown_q, "at": time.strftime("%Y-%m-%d %H:%M"), "steps": [], "answer": "", "model": None, "effort": effort}
         exe = claude_cmd()
         if not q:
             return self._json(400, {"error": "질문이 비었어요"})
@@ -116,7 +172,18 @@ class H(BaseHTTPRequestHandler):
                 if not line:
                     continue
                 try:
-                    json.loads(line)
+                    ev = json.loads(line)
+                    sid = ev.get("session_id") or sid
+                    if ev.get("type") == "system" and ev.get("model"):
+                        turn["model"] = ev["model"]
+                    for b in (ev.get("message") or {}).get("content") or [] if ev.get("type") == "assistant" else []:
+                        if b.get("type") == "tool_use":
+                            inp = b.get("input") or {}
+                            turn["steps"].append(b.get("name", "") + (" – " + str(inp.get("file_path") or inp.get("command") or "")[:80] if inp else ""))
+                        elif b.get("type") == "text" and b.get("text", "").strip():
+                            turn["answer"] = b["text"]
+                    if ev.get("type") == "result" and ev.get("result"):
+                        turn["answer"] = ev["result"]
                 except ValueError:
                     line = json.dumps({"type": "log", "text": line.decode("utf-8", "replace")}, ensure_ascii=False).encode()
                 self.wfile.write(line + b"\n")
@@ -127,6 +194,12 @@ class H(BaseHTTPRequestHandler):
                 p.kill()
             except Exception:
                 pass
+            turn["answer"] = turn["answer"] or "(중단)"
+        if cid:
+            try:
+                chat_save_turn(cid, turn, sid)
+            except Exception as e:
+                print("대화 저장 실패:", e)
 
 
 def running():
@@ -138,10 +211,30 @@ def running():
         return None
 
 
+def _stop_old():
+    import urllib.request
+    try:
+        r = urllib.request.Request(f"http://127.0.0.1:{PORT}/quit", data=b"{}", headers={"Origin": "http://localhost", "Content-Type": "application/json"})
+        urllib.request.urlopen(r, timeout=3)
+        return
+    except Exception:
+        pass
+    if os.name == "nt":
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True).stdout
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[1].endswith(f":{PORT}") and parts[3].upper() == "LISTENING":
+                subprocess.run(["taskkill", "/PID", parts[4], "/F"], capture_output=True)
+
+
 def start_background():
     """이미 켜져 있지 않으면 창 없이 따로 켬 (collect.py 가 부름). 옛 버전이 켜져 있으면 그대로 둠(재부팅 때 새 버전)"""
-    if running() or not claude_cmd():
+    v = running()
+    if v and v >= VERSION or not claude_cmd():
         return False
+    if v:   # 옛 버전이 켜져 있음 → 끄고 새로 (v3 부터는 /quit, 그 전은 포트 주인 프로세스를 끔)
+        _stop_old()
+        time.sleep(1.5)
     py = sys.executable
     pyw = os.path.join(os.path.dirname(py), "pythonw.exe")
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
