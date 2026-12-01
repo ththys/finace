@@ -237,7 +237,7 @@ def fingerprint(db_path):
     try:
         con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
         parts = []
-        for t, extra in (("prices", ", COUNT(high), SUM(close)"), ("fund", ""), ("flow", ""), ("etf", ""), ("macro", ", SUM(value)"),
+        for t, extra in (("prices", ", SUM(close)"), ("fund", ""), ("flow", ""), ("etf", ""), ("macro", ", SUM(value)"),
                          ("stflow", ""), ("stown", ""), ("opt", ""), ("stocks", ", SUM(market_cap), MAX(updated)")):
             col = "updated" if t == "stocks" else "date"
             parts.append(repr(con.execute(f"SELECT COUNT(*), MAX({col}){extra} FROM {t}").fetchone()))
