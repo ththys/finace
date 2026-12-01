@@ -27,6 +27,7 @@ async function aiAsk(text) {
     for (;;) { const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
       let i; while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue;
         let ev; try { ev = JSON.parse(line); } catch { continue; }
+        if (ev.type === "ping") { turn.wait = ev.sec; aiRender(); continue; }
         if (ev.session_id) AI.session = ev.session_id;
         if (ev.type === "system" && ev.model) turn.model = ev.model;
         if (ev.type === "assistant") for (const b of ev.message?.content || []) {
@@ -84,7 +85,7 @@ function aiRender() {
   box.innerHTML = off + AI.msgs.map(t => `<div class="aim me">${esc(t.q)}</div>
     ${t.steps.length ? `<div class="aitool">${t.steps.slice(-6).map(s => "· " + esc(s)).join("<br>")}${t.steps.length > 6 ? `<br>· … 외 ${t.steps.length - 6}개` : ""}</div>` : ""}
     ${t.answer ? `<div class="aim">${aiMd(t.answer)}</div>` : ""}${t.model ? `<div class="aitool">모델: ${esc(aiModelName(t.model))}${t.effort ? " · 깊이 " + esc(t.effort) : ""}</div>` : ""}`).join("")
-    + (AI.busy ? `<div class="aitool">Claude Code 가 데이터를 보는 중… (보통 20초~2분)</div>` : "")
+    + (AI.busy ? `<div class="aitool">Claude Code 가 데이터를 보는 중… ${AI.msgs.at(-1)?.wait ? AI.msgs.at(-1).wait + "초 지남" : "(보통 20초~2분)"}</div>` : "")
     + (!AI.msgs.length && AI.ok ? `<div class="aitool">집 PC 의 Claude Code 가 kospi.db·사이트 데이터·지난 메모(notes)를 보고 답해요. 지금 보는 화면도 같이 알려 줘요.<br>예) "이 종목 최근 외국인 수급이랑 주가 같이 봐 줘", "이거 기억해: …"</div>` : "");
   box.scrollTop = box.scrollHeight;
   const b = $("#aisend"); if (b) { b.textContent = AI.busy ? "멈춤" : "보내기"; }

@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)"]
-VERSION = 4
+VERSION = 5
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -177,10 +177,29 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         env = {**os.environ, "PYTHONUTF8": "1"}
+        wlock, done, t0, nlines = threading.Lock(), threading.Event(), time.time(), [0]
+
+        def send(b):
+            with wlock:
+                self.wfile.write(b + b"\n")
+                self.wfile.flush()
+
+        def beat():   # 오래 생각하는 동안에도 연결이 끊기지 않게 10초마다 신호
+            while not done.wait(10):
+                try:
+                    send(json.dumps({"type": "ping", "sec": int(time.time() - t0)}).encode())
+                except Exception:
+                    return
+        p = None
         try:
+            log(f"실행: {os.path.basename(exe)} (도구 {len(TOOLS)}개)")
             p = subprocess.Popen(cmd, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            threading.Thread(target=beat, daemon=True).start()
             for line in p.stdout:
+                nlines[0] += 1
+                if nlines[0] == 1:
+                    log(f"첫 출력 {time.time() - t0:.0f}초: {line[:200]!r}")
                 line = line.strip()
                 if not line:
                     continue
@@ -207,13 +226,17 @@ class H(BaseHTTPRequestHandler):
                             turn["answer"] = ev["result"]
                 except Exception as e:   # 기록용 해석이 실패해도 답은 계속 보냄
                     log(f"해석 실패: {e!r}")
-                self.wfile.write(line + b"\n")
-                self.wfile.flush()
+                send(line)
             p.wait()
+            done.set()
+            log(f"끝: 종료코드 {p.returncode}, 출력 {nlines[0]}줄, {time.time() - t0:.0f}초, 답 {len(turn['answer'])}자")
+            if p.returncode and not turn["answer"]:
+                send(json.dumps({"type": "result", "is_error": True, "result": f"Claude Code 가 오류로 끝났어요 (코드 {p.returncode}). kospi 폴더의 ask_server.log 를 보여 주세요."}, ensure_ascii=False).encode())
         except Exception as e:   # 사용자가 창을 닫음(연결 끊김) 등 → 중단
-            log(f"질문 처리 중단: {e!r}")
+            done.set()
+            log(f"질문 처리 중단: {e!r} ({time.time() - t0:.0f}초, 출력 {nlines[0]}줄)")
             try:
-                p.kill()
+                p and p.kill()
             except Exception:
                 pass
             turn["answer"] = turn["answer"] or "(중단)"
