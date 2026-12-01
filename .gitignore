@@ -11,3 +11,4 @@ python_path.txt
 .running
 kospi_auto.cmd
 chats/
+ask_server.log*

@@ -35,7 +35,11 @@ async function aiAsk(text) {
         if (ev.type === "result") { if (ev.result) turn.answer = ev.result; if (ev.is_error) turn.answer = "⚠ " + (ev.result || "오류"); turn.cost = ev.total_cost_usd; }
         if (ev.type === "log" && /error|오류|login|로그인/i.test(ev.text)) turn.steps.push("⚠ " + ev.text.slice(0, 160));
         aiRender(); } }
-  } catch (e) { turn.answer = e.name === "AbortError" ? "(중단했어요)" : "⚠ 연결 오류: " + e.message; }
+  } catch (e) {
+    if (e.name === "AbortError") turn.answer = turn.answer || "(중단했어요)";
+    else { const alive = await aiPing(); turn.answer = (turn.answer ? turn.answer + "\n\n" : "") + (alive
+      ? "⚠ 답을 받는 중에 연결이 끊겼어요. 한 번 더 물어봐 주세요. 계속 그러면 kospi 폴더의 ask_server.log 마지막 줄을 알려 주세요."
+      : "⚠ 집 PC 연결 프로그램이 꺼졌거나 다시 켜지는 중이에요 (kospi.bat 이 돌 때 새 버전으로 바뀌어요). 잠시 뒤 다시 물어봐 주세요."); } }
   AI.busy = false; AI.ctl = null; AI.list = null; aiRender();
 }
 /* 간단 마크다운: 굵게·목록·표·줄바꿈 */
