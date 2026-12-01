@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)"]
-VERSION = 5
+VERSION = 6
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -59,6 +59,7 @@ def has_flag(exe, flag):
 
 
 _LOCK = threading.Lock()
+BUSY = [0]   # 지금 처리 중인 질문 수
 
 
 def _chat_path(cid):
@@ -191,6 +192,7 @@ class H(BaseHTTPRequestHandler):
                 except Exception:
                     return
         p = None
+        BUSY[0] += 1
         try:
             log(f"실행: {os.path.basename(exe)} (도구 {len(TOOLS)}개)")
             p = subprocess.Popen(cmd, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
@@ -240,6 +242,7 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 pass
             turn["answer"] = turn["answer"] or "(중단)"
+        BUSY[0] -= 1
         if cid:
             try:
                 chat_save_turn(cid, turn, sid)
@@ -288,8 +291,36 @@ def start_background():
     return True
 
 
+def self_update():
+    """30분마다 저장소의 ask_server.py 를 보고, 더 새 버전이면 바꿔 끼우고 다시 켬 (kospi.bat 안 돌려도 되게). 질문 처리 중이면 다음에"""
+    import urllib.request
+    url = "https://raw.githubusercontent.com/ththys/finace/main/dashboard/ask_server.py"
+    while True:
+        time.sleep(1800)
+        try:
+            new = urllib.request.urlopen(url, timeout=20).read()
+            m = re.search(rb"^VERSION = (\d+)", new, re.M)
+            if not m or int(m.group(1)) <= VERSION or BUSY[0]:
+                continue
+            path = os.path.join(HERE, "ask_server.py")
+            open(path + ".new", "wb").write(new)
+            os.replace(path + ".new", path)
+            log(f"새 버전 {m.group(1)} 로 바꿔서 다시 켬")
+            subprocess.Popen([sys.executable, path, "--after-update"], cwd=HERE, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+            os._exit(0)
+        except Exception as e:
+            log(f"새 버전 확인 실패: {e!r}")
+
+
 if __name__ == "__main__":
+    if "--after-update" in sys.argv:   # 옛 버전이 꺼질 때까지 잠깐 기다림
+        for _ in range(30):
+            if not running():
+                break
+            time.sleep(0.5)
     if running():
         sys.exit(print("이미 켜져 있어요."))
     print(f"사이트 ↔ Claude Code 연결 대기 중: http://127.0.0.1:{PORT} (이 창을 닫으면 꺼져요)")
+    threading.Thread(target=self_update, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
