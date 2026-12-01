@@ -60,7 +60,15 @@ try:
 except Exception:
     pass
 
-from pykrx import stock  # noqa: E402
+class _LazyStock:
+    """pykrx 는 import 할 때 KRX 에 로그인함 → 처음 쓸 때 import (받을 게 없으면 로그인도 안 함)"""
+    def __getattr__(self, name):
+        from pykrx import stock as real
+        globals()["stock"] = real
+        return getattr(real, name)
+
+
+stock = _LazyStock()
 
 import db  # noqa: E402
 
@@ -405,6 +413,25 @@ def _kst():
     return dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).replace(tzinfo=None)
 
 
+def up_to_date():
+    """마지막으로 끝까지 돈 게 '가장 최근 장 마감 자료가 나온 시각(평일 16시)' 뒤면 받을 게 없음 → True.
+    (같은 날 kospi.bat 을 여러 번 눌러도 KRX 로그인·전 종목 갱신·사이트 만들기를 다시 안 함. 다시 하려면 --force)"""
+    try:
+        last = dt.datetime.strptime(open(os.path.join(HERE, ".last_full")).read().strip(), "%Y-%m-%d %H:%M")
+    except (OSError, ValueError):
+        return False
+    now = _kst()
+    point = now.replace(hour=READY_AT[0], minute=READY_AT[1], second=0, microsecond=0)
+    if now < point:
+        point -= dt.timedelta(days=1)
+    while point.weekday() >= 5:
+        point -= dt.timedelta(days=1)
+    if last >= point:
+        print(f"이미 최신이에요 (마지막 업데이트 {last:%m-%d %H:%M}, 그 뒤로 장 마감 없음) → 데이터 받기는 건너뛰어요.")
+        return True
+    return False
+
+
 def settled_day(day):
     """평일 16시(한국) 전에는 오늘 값이 아직 덜 끝났으니 직전 거래일까지만 받음 (장 끝난 뒤 18시 실행이 오늘 것을 받음)"""
     now = _kst()
@@ -537,4 +564,13 @@ if __name__ == "__main__":
     step("Claude Code 안내 파일", setup_claude_code)
     if "--now" in sys.argv:
         sys.argv.remove("--now")
+    force = "--force" in sys.argv
+    if force:
+        sys.argv.remove("--force")
+    if not force and up_to_date():
+        sys.exit(0)
     main()
+    try:
+        open(os.path.join(HERE, ".last_full"), "w").write(_kst().strftime("%Y-%m-%d %H:%M"))
+    except OSError:
+        pass
