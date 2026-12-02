@@ -139,11 +139,13 @@ async function periodData(start, tickers) {
   }
   return { d, s: out, baseDate: dates[b] };
 }
+/** 묶음 지수: 기간 바의 '가중' 설정에 따라 시총가중(기본) 또는 동일가중(기준일에 종목마다 같은 금액을 산 경우) */
 function capIndex(pd, tickers) {
+  const eq = store.get("wmode", "cap") === "eq";
   let wsum = 0; const acc = new Float64Array(pd.d.length);
   for (const t of tickers) {
     const x = pd.s[t]; if (!x) continue;
-    const w = (S.byT[t]?.cap || 0) * x.base / x.last; wsum += w;
+    const w = eq ? 1 : (S.byT[t]?.cap || 0) * x.base / x.last; wsum += w;
     x.v.forEach((v, i) => { acc[i] += (v ?? 1) * w; });
   }
   return wsum ? Array.from(acc, v => v / wsum) : null;
@@ -197,11 +199,14 @@ function periodBar(onChange) {
   el.innerHTML = `<span class="small muted">기간</span>
     <div class="seg">${PRESETS.map(([k, l]) => `<button data-p="${k}" class="${k === p ? "on" : ""}">${l}</button>`).join("")}</div>
     <input type="date" id="pstart" min="${S.meta.first}" max="${S.meta.asof}" value="${presetStart(p)}" ${p === "CUSTOM" ? "" : "hidden"} aria-label="기준일">
+    <div class="seg" id="pwm" title="섹터·시장 같은 묶음 지수를 어떻게 합칠지">${[["cap", "시총가중"], ["eq", "동일가중"]].map(([k, l]) => `<button data-w="${k}" class="${k === store.get("wmode", "cap") ? "on" : ""}">${l}</button>`).join("")}</div>
     <span class="info" id="pinfo"></span>`;
   const fire = () => { const pr = store.get("preset", "YTD"); const st = pr === "CUSTOM" ? $("#pstart", el).value : presetStart(pr);
-    $("#pinfo", el).textContent = `${st} → ${S.meta.asof}`; onChange(st); };
-  el.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
-    el.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x === b));
+    $("#pinfo", el).textContent = `${st} → ${S.meta.asof}${store.get("wmode", "cap") === "eq" ? " · 동일가중" : ""}`; onChange(st); };
+  el.querySelectorAll("#pwm button").forEach(b => b.onclick = () => {
+    el.querySelectorAll("#pwm button").forEach(x => x.classList.toggle("on", x === b)); store.set("wmode", b.dataset.w); fire(); });
+  el.querySelectorAll(".seg:not(#pwm) button").forEach(b => b.onclick = () => {
+    el.querySelectorAll(".seg:not(#pwm) button").forEach(x => x.classList.toggle("on", x === b));
     store.set("preset", b.dataset.p); $("#pstart", el).hidden = b.dataset.p !== "CUSTOM"; fire(); });
   $("#pstart", el).onchange = e => { store.set("custom", e.target.value); fire(); };
   setTimeout(fire);
