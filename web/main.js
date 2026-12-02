@@ -71,7 +71,7 @@ const SHELL = `<header class="wrap mast">
 </div></nav>
 <main class="wrap" id="app"><p class="loading">불러오는 중…</p></main>
 <footer class="wrap">
-  KRX(pykrx) 일별 종가와 네이버 증권 리서치를 바탕으로 매일 자동으로 만들어요. 수정주가 기준이고, 코스피·코스닥 전 종목(우선주·스팩 제외)이고, 시장 지수는 코스피(또는 코스닥) 종목을 시가총액으로 가중한 값이에요. 투자 판단을 위한 참고 자료예요.
+  KRX(pykrx) 일별 종가와 네이버 증권 리서치를 바탕으로 매일 자동으로 만들어요. 수정주가 기준이고, 코스피·코스닥 전 종목(우선주·스팩 제외)이고, 시장 지수는 코스피(또는 코스닥) 종목을 시가총액으로 가중한 값이에요(기간 바에서 동일가중으로 바꿀 수 있어요). 투자 판단을 위한 참고 자료예요.
 </footer>`;
 async function boot() {
   document.body.innerHTML = SHELL;
