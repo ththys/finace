@@ -45,6 +45,20 @@ t = con.execute("SELECT ticker FROM ticker_master WHERE name=?", ("삼성전자"
 px = pd.read_sql("SELECT date, open, high, low, close, volume FROM prices WHERE ticker=? AND date>=? ORDER BY date", con, params=(t, "2026-01-01"))
 ```
 
+## 그래프 (사이트 [Claude에게 묻기] 창에 그려짐)
+백테스트·추이 비교처럼 그림이 나은 결과는 `charts/<영문id>.json` 으로 저장하고, 답 본문에 `[[chart:<영문id>]]` 를 한 줄로 넣는다.
+id 는 영문·숫자·-·_ 만 (예: `cash-rule-2026-12-02`). 형식:
+```json
+{"title": "코스피 현금 비중 규칙 백테스트", "note": "2026-01-13~12-01, 편도 0.25% 비용",
+ "x": ["2026-01-13", "2026-01-14", "..."],
+ "series": [{"name": "현금 0%", "data": [100, 101.2]}, {"name": "현금 30%", "data": [100, 100.8]},
+            {"name": "VKOSPI", "data": [55.1, 54.2], "axis": "right"}],
+ "unit": "기준 100", "ref": 100}
+```
+- x 는 날짜('YYYY-MM-DD') 배열, series[].data 는 x 와 같은 길이(빈 값은 null). 오른쪽 축이 필요한 계열만 `"axis": "right"`.
+- 수익 곡선은 시작=100 으로 맞추고, MDD 곡선은 별도 그래프(%, 0 이하)로. 한 그래프에 계열은 8개 이하.
+- 날짜가 아닌 비교(예: 현금 비중별 나쁜 경우)는 표로 답한다.
+
 ## 그 밖에 읽을 수 있는 것
 - `site_data/` — 사이트에 올리는 JSON (home.json 시장 요약·섹터, stocks.json, flow·etf·macro·gex.json). 화면과 같은 숫자를 보고 싶을 때.
 - 관심종목·리포트(목표가)는 Firebase 에 있다: `python -c "import cloud; cloud.load_env(); print(cloud.watchlist())"`,
@@ -53,5 +67,5 @@ px = pd.read_sql("SELECT date, open, high, low, close, volume FROM prices WHERE 
 
 ## 하지 말 것
 - `.env` 내용(아이디·비밀번호·토큰)을 출력하거나 notes 에 옮기지 않는다.
-- kospi.db·*.py·*.bat 을 고치거나 지우지 않는다 (코드는 저장소에서만 고친다). 쓰는 건 notes/ 뿐.
+- kospi.db·*.py·*.bat 을 고치거나 지우지 않는다 (코드는 저장소에서만 고친다). 쓰는 건 notes/ 와 charts/ 뿐.
 - 업데이트 창이 돌고 있으면 DB 가 잠시 잠길 수 있다 — 잠시 뒤 다시 읽는다.

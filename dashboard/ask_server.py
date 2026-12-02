@@ -20,7 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)"]
-VERSION = 7
+VERSION = 8
+CHARTS = os.path.join(HERE, "charts")   # Claude 가 만든 그래프 데이터 (사이트가 그려 줌)
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -121,6 +122,22 @@ class H(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True, "claude": bool(claude_cmd()), "version": VERSION})
         if self.path.startswith("/chats"):
             return self._json(200, chat_list())
+        if self.path.startswith("/charts"):
+            out = []
+            for f in sorted(os.listdir(CHARTS), key=lambda f: -os.path.getmtime(os.path.join(CHARTS, f))) if os.path.isdir(CHARTS) else []:
+                if f.endswith(".json"):
+                    try:
+                        c = json.load(open(os.path.join(CHARTS, f), encoding="utf-8"))
+                        out.append({"id": f[:-5], "title": c.get("title"), "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(os.path.join(CHARTS, f))))})
+                    except Exception:
+                        pass
+            return self._json(200, out[:200])
+        m = re.match(r"^/chart\?id=([A-Za-z0-9_-]+)$", self.path)
+        if m:
+            try:
+                return self._json(200, json.load(open(os.path.join(CHARTS, m.group(1) + ".json"), encoding="utf-8")))
+            except Exception:
+                return self._json(404, {"error": "그래프 없음"})
         m = re.match(r"^/chat\?id=([A-Za-z0-9_-]+)$", self.path)
         if m:
             c = chat_load(m.group(1))
@@ -287,8 +304,18 @@ def self_update():
     """30분마다 저장소의 ask_server.py 를 보고, 더 새 버전이면 바꿔 끼우고 다시 켬 (kospi.bat 안 돌려도 되게). 질문 처리 중이면 다음에"""
     import urllib.request
     url = "https://raw.githubusercontent.com/ththys/finace/main/dashboard/ask_server.py"
+    first = True
     while True:
-        time.sleep(1800)
+        time.sleep(60 if first else 1800)
+        first = False
+        try:   # Claude 안내문(CLAUDE.md)도 최신으로
+            g = urllib.request.urlopen(url.replace("ask_server.py", "kospi_claude.md"), timeout=20).read().decode("utf-8").replace("\r\n", "\n")
+            dst = os.path.join(HERE, "CLAUDE.md")
+            if g.strip() and (not os.path.exists(dst) or open(dst, encoding="utf-8").read() != g):
+                open(dst, "w", encoding="utf-8").write(g)
+                open(os.path.join(HERE, "kospi_claude.md"), "w", encoding="utf-8").write(g)
+        except Exception as e:
+            log(f"안내문 확인 실패: {e!r}")
         try:
             new = urllib.request.urlopen(url, timeout=20).read()
             m = re.search(rb"^VERSION = (\d+)", new, re.M)

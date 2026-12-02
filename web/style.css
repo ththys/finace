@@ -317,3 +317,8 @@ nav.menu .navgrp{font-size:10px;font-weight:700;color:var(--faint);letter-spacin
 .aichat div{min-width:0;overflow:hidden;text-overflow:ellipsis}
 #aiform{display:flex;gap:6px;padding:8px;border-top:1px solid var(--rule)}
 #aiq{flex:1;min-width:0;resize:vertical;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit}
+.aichart{margin:6px 0;padding:6px;border:1px solid var(--rule);border-radius:8px;min-width:0}
+#aichartb.on{background:var(--ink);color:var(--paper)}
+#aibigv{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-left,0px))}
+#aibigv .box{background:var(--card);color:var(--ink);border-radius:12px;padding:14px;width:min(1200px,100%);max-height:calc(100vh - 32px);overflow:auto;display:flex;flex-direction:column;gap:6px}
+#aibigv button{border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:6px;padding:3px 10px;cursor:pointer}
