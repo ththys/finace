@@ -12,7 +12,9 @@
 ## 답할 때
 - 한국어, 짧고 쉬운 말. 숫자는 추측하지 말고 DB 를 조회해서 쓰고, 날짜를 같이 적는다. 상승=빨강·하락=파랑 관례(글에선 +/-).
 - 매수·매도 지시는 하지 않는다. 근거, 시나리오, 확인할 점을 준다.
-- 계산은 python(sqlite3·pandas)으로 한다. 사용자 PC는 Windows·Anaconda (`python` 이 그것).
+- 계산은 python(sqlite3·pandas·numpy·scipy)으로 한다. 사용자 PC는 Windows·Anaconda (`python` 이 그것, pandas·scipy·statsmodels 가 들어 있음).
+  `import pandas` 가 안 되면 다른 python 이 잡힌 것이니 `python -c "import sys; print(sys.executable)"` 로 확인하고 사용자에게 알린다. 패키지를 직접 설치하지 않는다.
+  GARCH 같은 모형은 statsmodels/scipy 로, `arch` 패키지는 없을 수 있다.
 - 오래 걸리는 전 종목 계산은 필요한 기간만 읽는다.
 
 ## 대화가 끝나기 전에 (중요한 내용이 있었으면)
