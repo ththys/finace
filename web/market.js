@@ -708,3 +708,119 @@ async function renderFlow(start) {
   mchart($("#fm6c"), ["NETLIQ", "WALCL"], ["순유동성", "연준 총자산"], { dash: [null, [4, 3]] }, [css("--accent"), css("--faint")]);
   mchart($("#fm6d"), ["M2YOY"], ["M2 YoY"], { ref: 0 }, [css("--ink")]);
 }
+
+/* ---------------- 시뮬레이션: 변동 폭 예측 + 비중 조절 결과 ----------------
+   공개된 '한 방' 모델은 없어서, 널리 쓰는 것들을 이어 붙인 간소화 모델:
+   ① 변동성 기준 σ: VKOSPI(옵션 내재) 또는 최근 실제 변동(EWMA, RiskMetrics λ=0.94)
+   ② 모양: 2001~ 코스피의 'h일 수익률 ÷ (그날 EWMA σ·√h)' 실제 분포 분위수 (꼬리 두께·하락 쏠림 그대로)
+   ③ 외국인 5일 순매수 5분위별로 ②의 폭이 얼마나 커졌나 (같은 자료로 계산)
+   ④ 감마(GEX)·신용(반대매매)은 쌓인 자료가 짧아 '가정 배수'로 둠 (사용자가 바꿈) */
+const SIMQ = [[0.01, "아주 나쁜 경우 (100번 중 1번)"], [0.05, "나쁜 경우 (20번 중 1번)"], [0.16, "보통 하단 (6번 중 1번)"], [0.5, "가운데"], [0.84, "보통 상단"], [0.95, "좋은 경우 (20번 중 1번)"], [0.99, "아주 좋은 경우"]];
+function simCalib(mac, flow) {
+  const D = mac.IDX_KOSPI.d, P = mac.IDX_KOSPI.v, i0 = D.findIndex(d => d >= "2001-01-01");
+  const sig = new Array(P.length).fill(null); let v = 0;
+  for (let i = 1; i < P.length; i++) { const r = Math.log(P[i] / P[i - 1]); v = i < 30 ? r * r : 0.94 * v + 0.06 * r * r; sig[i] = Math.sqrt(v); }
+  const fx = {}; if (flow) { const FD = flow.d, F = flow.m.KOSPI["외국인합계"]; for (let j = 4; j < FD.length; j++) { let s = 0; for (let k = j - 4; k <= j; k++) s += F[k] || 0; fx[FD[j]] = s; } }
+  const vk = {}; mac.VKOSPI?.d.forEach((d, i) => vk[d] = mac.VKOSPI.v[i]);
+  const sd = a => { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); };
+  const out = {};
+  for (const h of [1, 5, 20]) {
+    const Z = [], byF = [], ZV = [];
+    for (let i = Math.max(i0, 1); i + h < P.length; i++) {
+      const r = Math.log(P[i + h] / P[i]), z = r / (sig[i] * Math.sqrt(h)); Z.push(z);
+      if (fx[D[i]] != null) byF.push([fx[D[i]], z]);
+      if (vk[D[i]]) ZV.push(r / (vk[D[i]] / 100 * Math.sqrt(h / 252)));
+    }
+    const s = sd(Z), zs = Z.map(z => z / s).sort((a, b) => a - b), q = p => zs[Math.round(p * (zs.length - 1))];
+    byF.sort((a, b) => a[0] - b[0]); const n = byF.length, cut = [0, 0.2, 0.4, 0.6, 0.8, 1].map(p => Math.round(p * n));
+    const fq = [0, 1, 2, 3, 4].map(k => { const part = byF.slice(cut[k], cut[k + 1]); return { lo: part[0]?.[0], hi: part.at(-1)?.[0], k: sd(part.map(x => x[1])) / s }; });
+    out[h] = { shape: Object.fromEntries(SIMQ.map(([p]) => [p, q(p)])), sdE: s, sdV: ZV.length > 30 ? sd(ZV) : 1, nV: ZV.length, fq, n: Z.length };
+  }
+  return { out, ewma: sig.at(-1) * Math.sqrt(252) * 100, last: P.at(-1), lastD: D.at(-1), vk: mac.VKOSPI?.v.at(-1), vkD: mac.VKOSPI?.d.at(-1), f5: flow ? fx[flow.d.at(-1)] : null };
+}
+function viewSim(app) {
+  const g = (k, d) => store.get("sim_" + k, d);
+  app.innerHTML = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:22px">
+    <div><div class="kicker">시뮬레이션</div><h2>얼마나 움직일까, 비중을 바꾸면 어떻게 될까</h2>
+      <p class="small muted">VKOSPI·외국인 수급·옵션 감마·신용 잔고로 코스피가 움직일 폭을 어림하고, 그만큼 움직였을 때 비중을 바꾸고 다시 돌아오면 지금 자산 100 이 얼마가 되는지 계산해요. 예측이 아니라 '이 정도 범위를 각오'하는 용도예요.</p></div>
+    <section class="block"><div class="kicker">1 · 앞으로 움직일 폭</div><div id="s1"><p class="loading">불러오는 중…</p></div></section>
+    <section class="block"><div class="kicker">2 · 비중 조절 시뮬레이션 (지금 자산 = 100)</div><div id="s2"></div></section>
+    <section class="block"><div class="kicker">모델 설명</div><div class="small muted" id="s3"></div></section>
+  </div>`;
+  Promise.all([loadX("macro"), loadX("flow"), loadX("gex")]).then(([mac, flow, gex]) => {
+    if (!mac?.IDX_KOSPI) { $("#s1").innerHTML = NODATA("매크로"); return; }
+    const C = simCalib(mac, flow), capJo = S.stocks.reduce((a, s) => a + (s.cap || 0), 0) / 10000;
+    const gexMul = !gex ? 1 : gex.total < 0 && gex.spot < gex.flip ? 1.2 : gex.total < 0 ? 1.1 : 0.9;
+    const st = { h: g("h", 5), base: g("base", "vk"), gm: g("gm", null) ?? gexMul, cr: g("cr", 25.0), ca: g("ca", 1.1), useF: g("useF", true) };
+    const pct = v => (v > 0 ? "+" : "") + v.toFixed(1) + "%";
+    const num = (id, v, step, w = 70) => `<input type="number" id="${id}" value="${v}" step="${step}" style="width:${w}px;border:1px solid var(--rule);background:transparent;color:var(--ink);border-radius:4px;padding:2px 6px;font:inherit">`;
+    let Q = {};
+    const draw1 = () => {
+      const K = C.out[st.h], sigA = st.base === "vk" && C.vk ? C.vk : C.ewma, scale = st.base === "vk" && C.vk ? K.sdV : K.sdE;
+      const fi = C.f5 == null ? -1 : K.fq.findIndex(b => C.f5 <= b.hi), fk = st.useF && fi >= 0 ? K.fq[fi].k : 1;
+      const sigH = sigA / 100 * Math.sqrt(st.h / 252) * scale * fk * st.gm;
+      Q = {}; SIMQ.forEach(([p]) => { let z = K.shape[p] * sigH; if (z < 0) z *= st.ca; Q[p] = (Math.exp(z) - 1) * 100; });
+      const crRatio = capJo ? st.cr / capJo * 100 : null;
+      $("#s1").innerHTML = `<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center" class="small">
+          <span>기간 <span class="tabs" id="simh">${[[1, "1일"], [5, "1주"], [20, "1달"]].map(([k, l]) => `<button data-k="${k}" class="${k === st.h ? "on" : ""}">${l}</button>`).join("")}</span></span>
+          <span>변동성 기준 <span class="tabs" id="simb"><button data-k="vk" class="${st.base === "vk" ? "on" : ""}">VKOSPI ${C.vk?.toFixed(1) ?? "–"}</button><button data-k="ew" class="${st.base === "ew" ? "on" : ""}">최근 실제 ${C.ewma.toFixed(1)}</button></span></span></div>
+        <div style="overflow-x:auto"><table style="margin-top:10px"><tr><th style="text-align:left">재료</th><th style="text-align:left">지금</th><th>폭에 곱하는 배수</th></tr>
+          <tr><td>변동성</td><td>${st.base === "vk" ? `VKOSPI ${C.vk?.toFixed(1)} (${C.vkD})` : `최근 실제 변동 연 ${C.ewma.toFixed(1)}%`}</td><td>×${scale.toFixed(2)} <span class="muted">(지난 자료에서 실제 움직임 ÷ 이 값)</span></td></tr>
+          <tr><td>외국인 수급</td><td>${C.f5 == null ? "자료 없음" : `코스피 5일 합 ${fmtJo(C.f5)} · ${fi + 1}/5 분위 ${fi === 0 ? "(많이 판 쪽)" : fi === 4 ? "(많이 산 쪽)" : ""}`}</td><td><label><input type="checkbox" id="simf" ${st.useF ? "checked" : ""}> ×${(fi >= 0 ? K.fq[fi].k : 1).toFixed(2)}</label> <span class="muted">(2014~ 같은 분위일 때 실제)</span></td></tr>
+          <tr><td>옵션 감마</td><td>${gex ? `${gex.date} 총 ${gex.total.toLocaleString("ko-KR")}억 · ${gex.total < 0 ? "숏 감마" : "롱 감마"} · 지수 ${gex.spot} ${gex.spot < gex.flip ? "&lt;" : "≥"} 전환점 ${gex.flip}` : "자료 없음"}</td><td>×${num("simgm", st.gm, 0.05, 64)} <span class="muted">(가정, 제안 ${gexMul})</span></td></tr>
+          <tr><td>신용 (하락 때만)</td><td>잔고 ${num("simcr", st.cr, 0.1, 64)}조 ${crRatio ? `· 시총의 ${crRatio.toFixed(2)}%` : ""}</td><td>×${num("simca", st.ca, 0.05, 64)} <span class="muted">(가정: 반대매매로 하락이 커지는 정도)</span></td></tr>
+        </table></div>
+        <p class="small" style="margin-top:10px">${st.h === 1 ? "내일" : st.h === 5 ? "1주 뒤" : "1달 뒤"} 코스피 (지금 ${C.last.toLocaleString("ko-KR")}, ${C.lastD} 종가 기준) · 1σ ≈ ±${(sigH * 100).toFixed(1)}%</p>
+        <div style="overflow-x:auto"><table><tr><th style="text-align:left">경우</th><th>변동</th><th>코스피</th><th></th></tr>
+          ${SIMQ.map(([p, l]) => `<tr><td>${l}</td><td class="${Q[p] >= 0 ? "up" : "down"}">${pct(Q[p])}</td><td>${Math.round(C.last * (1 + Q[p] / 100)).toLocaleString("ko-KR")}</td><td>${p !== 0.5 ? `<button class="simuse" data-v="${Q[p].toFixed(1)}" style="font-size:11px">아래에 넣기</button>` : ""}</td></tr>`).join("")}</table></div>`;
+      tabsBind("#simh", k => { st.h = +k; store.set("sim_h", st.h); draw1(); });
+      tabsBind("#simb", k => { st.base = k; store.set("sim_base", k); draw1(); });
+      $("#simf").onchange = e => { st.useF = e.target.checked; store.set("sim_useF", st.useF); draw1(); };
+      [["simgm", "gm"], ["simcr", "cr"], ["simca", "ca"]].forEach(([id, k]) => $("#" + id).onchange = e => { const v = parseFloat(e.target.value); if (isFinite(v)) { st[k] = v; store.set("sim_" + k, v); } draw1(); });
+      document.querySelectorAll(".simuse").forEach(b => b.onclick = () => { $("#simd").value = b.dataset.v; $("#simd").onchange(); $("#s2").scrollIntoView({ behavior: "smooth" }); });
+    };
+    /* ② 비중 조절: 지금 주식 비중 w0 → 시장 d% → (그 날) 비중 w1 으로 바꿈 (비용 포함) → 시장이 움직인 만큼의 rec% 되돌아옴 */
+    const p2 = { w0: g("w0", 70), d: g("d", -10), w1: g("w1", 90), rec: g("rec", 50), beta: g("beta", 1.0), fee: g("fee", 0.2) };
+    const sim = (w0, d, w1, rec, beta, fee) => {
+      const E1 = 100 * w0 * (1 + beta * d), C1 = 100 * (1 - w0), A1 = E1 + C1, cost = Math.abs(w1 * A1 - E1) * fee, A1b = A1 - cost;
+      const g2 = -rec * d / (1 + d), A2 = w1 * A1b * (1 + beta * g2) + (1 - w1) * A1b;
+      const H2 = E1 * (1 + beta * g2) + C1;   // 그대로 두기
+      return { A1, A1b, A2, H2, g2 };
+    };
+    $("#s2").innerHTML = `<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center" class="small">
+        <label>지금 주식 비중 ${num("simw0", p2.w0, 5, 60)}%</label>
+        <label>시장 변동 ${num("simd", p2.d, 0.5, 64)}%</label>
+        <label>그때 바꿀 주식 비중 ${num("simw1", p2.w1, 5, 60)}%</label>
+        <label>복구 (움직인 만큼의) ${num("simrec", p2.rec, 5, 60)}%</label>
+        <label>내 주식 베타 ${num("simbeta", p2.beta, 0.1, 56)}</label>
+        <label>매매 비용 ${num("simfee", p2.fee, 0.05, 56)}%</label></div>
+      <input type="range" id="simrecr" min="0" max="150" step="5" value="${p2.rec}" style="width:100%;margin-top:8px">
+      <div id="s2out" style="margin-top:8px"></div><div id="s2ch" style="margin-top:8px"></div>`;
+    const draw2 = () => {
+      const w0 = p2.w0 / 100, d = p2.d / 100, w1 = p2.w1 / 100, rec = p2.rec / 100, fee = p2.fee / 100;
+      const R = sim(w0, d, w1, rec, p2.beta, fee), L0 = C.last, L1 = L0 * (1 + d), L2 = L1 * (1 + R.g2);
+      const cell = v => `<b class="${v >= 100 ? "up" : "down"}">${v.toFixed(1)}</b>`;
+      $("#s2out").innerHTML = `<p class="small">코스피 ${Math.round(L0).toLocaleString("ko-KR")} → <b>${Math.round(L1).toLocaleString("ko-KR")}</b> (${pct(p2.d)}, 여기서 비중 ${p2.w0}% → ${p2.w1}%) → ${Math.round(L2).toLocaleString("ko-KR")} (그 뒤 ${pct(R.g2 * 100)}, 움직인 만큼의 ${p2.rec}% 복구)</p>
+        <div style="overflow-x:auto"><table><tr><th style="text-align:left"></th><th>바꾸는 날</th><th>복구 뒤</th><th>그대로 둔 것과 차이</th></tr>
+          <tr><td>계획대로 (${p2.w0}% → ${p2.w1}%)</td><td>${R.A1b.toFixed(1)}</td><td>${cell(R.A2)}</td><td class="${R.A2 - R.H2 >= 0 ? "up" : "down"}">${(R.A2 - R.H2 >= 0 ? "+" : "") + (R.A2 - R.H2).toFixed(2)}</td></tr>
+          <tr><td>그대로 두기 (${p2.w0}%)</td><td>${R.A1.toFixed(1)}</td><td>${cell(R.H2)}</td><td></td></tr></table></div>`;
+      const xs = [], a = [], h = [], full = [], cash = [];
+      for (let r = 0; r <= 150; r += 5) { const t = sim(w0, d, w1, r / 100, p2.beta, fee); xs.push(r); a.push(t.A2); h.push(t.H2); full.push(sim(1, d, 1, r / 100, p2.beta, 0).A2); cash.push(100); }
+      destroyCharts(); $("#s2ch").innerHTML = `<p class="small muted">복구 정도(가로, %)에 따라 자산이 어떻게 되나 · 점선 100 = 지금</p><div id="s2c"></div>`;
+      xyChart($("#s2c"), xs, [{ label: "계획대로", data: a, color: css("--accent"), width: 2.2 }, { label: "그대로 두기", data: h, color: css("--ink") },
+        { label: "주식 100% 유지", data: full, color: css("--faint") }], { height: 260, xfmt: v => v + "%", yfmt: v => v.toFixed(1), ref: 100, vline: [[p2.rec, css("--up"), "선택"]] });
+    };
+    [["simw0", "w0"], ["simd", "d"], ["simw1", "w1"], ["simrec", "rec"], ["simbeta", "beta"], ["simfee", "fee"]].forEach(([id, k]) => $("#" + id).onchange = () => {
+      const v = parseFloat($("#" + id).value); if (isFinite(v)) { p2[k] = k === "w0" || k === "w1" ? Math.min(200, Math.max(0, v)) : v; store.set("sim_" + k, p2[k]); }
+      if (k === "rec") $("#simrecr").value = p2.rec; draw2(); });
+    $("#simrecr").oninput = e => { p2.rec = +e.target.value; $("#simrec").value = p2.rec; store.set("sim_rec", p2.rec); draw2(); };
+    $("#s3").innerHTML = `<p>감마·신용·수급·VKOSPI 를 한꺼번에 넣어 폭을 내는 공개 모델은 찾지 못했어요. 그래서 많이 쓰는 방법들을 간단히 이었어요.</p>
+      <ul><li><b>폭의 기준</b>: VKOSPI(옵션 가격에 담긴 앞으로 1년 변동) × √(기간/252). 지난 ${C.out[st.h].nV}일 자료로 'VKOSPI 가 말한 폭 대비 실제 움직임'을 재서 곱해요. 최근 실제 변동은 RiskMetrics 방식(EWMA λ=0.94).</li>
+      <li><b>모양</b>: 2001년부터 코스피 ${C.out[5].n.toLocaleString("ko-KR")}일의 실제 분포를 그대로 써요. 정규분포보다 큰 하락이 잦은 게 반영돼요.</li>
+      <li><b>외국인 수급</b>: 2014년부터 외국인 5일 순매수를 5등분해, 지금 분위일 때 폭이 평균보다 얼마나 컸는지 곱해요. 1일 기준 많이 판 분위는 넓고 많이 산 분위는 좁았어요.</li>
+      <li><b>옵션 감마</b>: 딜러가 숏 감마면 떨어질 때 팔고 오를 때 사서 움직임을 키운다는 게 GEX 의 기본 생각이에요. 감마 자료가 ${gex?.history?.length ?? 0}일뿐이라 배수는 가정(숏 감마·전환점 아래 1.2, 숏 감마 1.1, 롱 감마 0.9)이고 바꿀 수 있어요.</li>
+      <li><b>신용</b>: 크게 떨어지면 반대매매가 더 팔게 만들어요. 신용 잔고 역사 자료가 사이트에 없어 하락 쪽에만 곱하는 가정 배수로 뒀어요. 잔고는 금융투자협회 발표치를 넣으세요(기본 25.0조 = 11-27 기준 24.99조).</li>
+      <li><b>비중 조절</b>: 지금 자산 100 = 주식 w0 + 현금. 시장이 d% 움직이면 주식이 베타×d 만큼 변하고, 그날 비중을 w1 로 맞추며 바뀐 금액에 매매 비용을 빼요. 그 뒤 시장이 움직인 폭의 복구% 만큼 되돌아와요 (100% = 원래 지수로 복귀). 현금 이자·세금은 뺐어요.</li></ul>`;
+    draw1(); draw2();
+  });
+}
