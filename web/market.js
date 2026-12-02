@@ -168,7 +168,10 @@ function viewSectors(app) {
     <div id="secwrap" hidden style="display:grid;grid-template-columns:minmax(0,1fr);gap:18px">
       <div id="sectbl2"></div>
       <div class="two"><div class="chart"><h3 id="c1t"></h3><div id="c1"></div></div><div class="chart"><h3>고점 대비 낙폭 <small>%</small></h3><div id="c2"></div></div></div>
-      <div><h3 id="stt" style="margin-bottom:6px"></h3><div id="stbl"></div></div>
+      <div><h3 id="stt" style="margin-bottom:6px"></h3>
+        <div class="chart"><h3 id="sbt"></h3><div id="sbar" style="overflow-x:auto"></div></div>
+        <div class="chart"><h3 id="slt"></h3><div id="sline"></div></div>
+        <div id="stbl"></div></div>
     </div></div>`;
   let cur = null;
   tabsBind("#rrgmk", k => { store.set("rrgmk", k); drawRRG(() => cur && renderSectors(cur)); });
@@ -275,6 +278,24 @@ async function renderSectors(start) {
       return { id: t, n: S.byT[t].n, ret: (v.at(-1) - 1) * 100, vs: (v.at(-1) - r.idx.at(-1)) * 100, mdd: st.mdd, cur: st.cur,
         m20: q.mdd20, m60: q.mdd60, cap: S.byT[t].cap }; });
     $("#stt").textContent = `${sel} 종목 ${srows.length}개 · 누르면 종목 차트`;
+    /* 종목별 기간 수익률 막대 (종목마다 같은 크기 = 동일가중으로 보는 그림) */
+    const bars = [...srows].filter(x => isFinite(x.ret)).sort((a, b) => b.ret - a.ret), eqAvg = bars.reduce((a, x) => a + x.ret, 0) / (bars.length || 1);
+    $("#sbt").innerHTML = `종목별 수익률 <small>기준일 ${pd.baseDate} → ${pd.d.at(-1)} · 종목 평균(동일가중) ${fmtPct(eqAvg)} · 섹터 지수 ${fmtPct(r.ret)} · 막대를 누르면 종목 차트</small>`;
+    { const W = Math.max($("#sbar").clientWidth - 4, bars.length * 18), H = 220, top = 14, bot = bars.length <= 30 ? 70 : 20, mx = Math.max(5, ...bars.map(x => Math.abs(x.ret)));
+      const y = v => top + (H - top - bot) * (mx - v) / (2 * mx), bw = Math.min(40, (W - 70) / Math.max(1, bars.length)), up = css("--up"), dn = css("--down"), sub = css("--sub");
+      $("#sbar").innerHTML = `<svg width="${W}" height="${H}" style="display:block;font:11px sans-serif">
+        <line x1="64" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="${sub}"/>
+        <line x1="64" x2="${W}" y1="${y(eqAvg)}" y2="${y(eqAvg)}" stroke="${sub}" stroke-dasharray="4 3"/><text x="${W - 2}" y="${y(eqAvg) - 3}" text-anchor="end" fill="${sub}">평균 ${fmtPct(eqAvg)}</text>
+        <text x="60" y="${y(mx) + 4}" text-anchor="end" fill="${sub}">${fmtPct(mx)}</text><text x="60" y="${y(0) + 4}" text-anchor="end" fill="${sub}">0</text><text x="60" y="${y(-mx) + 4}" text-anchor="end" fill="${sub}">${fmtPct(-mx)}</text>
+        ${bars.map((b, i) => { const x = 68 + i * bw, y0 = y(Math.max(0, b.ret)), h = Math.max(1, Math.abs(y(b.ret) - y(0)));
+          return `<g data-t="${b.id}" style="cursor:pointer"><title>${esc(b.n)} ${fmtPct(b.ret)}</title><rect x="${x}" y="${y0}" width="${Math.max(2, bw - 3)}" height="${h}" fill="${b.ret >= 0 ? up : dn}" opacity=".85"/>
+            ${bars.length <= 30 ? `<text transform="translate(${x + bw / 2},${H - bot + 6}) rotate(55)" fill="${sub}">${esc(b.n.length > 7 ? b.n.slice(0, 7) + "…" : b.n)}</text>` : ""}</g>`; }).join("")}</svg>`;
+      $("#sbar").querySelectorAll("g[data-t]").forEach(g => g.onclick = () => openStock(g.dataset.t)); }
+    /* 큰 종목들의 흐름 (기준일 = 100) + 동일가중·섹터 지수 */
+    const big = [...srows].sort((a, b) => b.cap - a.cap).slice(0, 8), eqLine = pd.d.map((_, i) => { let s = 0, n = 0; ts.forEach(t => { const v = pd.s[t].v[i]; if (v != null) { s += v; n++; } }); return n ? s / n * 100 : null; });
+    $("#slt").innerHTML = `종목별 흐름 <small>기준일 = 100 · 시총 큰 ${big.length}종목 · 굵은 선 = 동일가중 평균, 점선 = 섹터 지수 · 범례를 누르면 끄고 켬</small>`;
+    lineChart($("#sline"), pd.d, [{ label: "동일가중", data: eqLine, width: 2.6, color: css("--accent") }, { label: "섹터 지수", data: r.idx.map(v => v * 100), dash: [5, 4], color: css("--ink") },
+      ...big.map(b => ({ label: b.n, data: pd.s[b.id].v.map(v => v == null ? null : v * 100), width: 1.2 }))], { ref: 100, height: 300, focus: true });
     sortableTable($("#stbl"), [
       { k: "n", l: "종목", f: r => `<td class="name">${star(r.id)}${esc(r.n)}<small>${r.id}</small></td>` },
       { k: "ret", l: "수익률", f: r => pctCell(r.ret, 40) },
