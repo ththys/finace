@@ -70,6 +70,8 @@ async function aiOpen(id) {
 function aiRender() {
   const box = $("#aimsgs"); if (!box) return;
   $("#ailistb")?.classList.toggle("on", AI.view === "list");
+  $("#aichartb")?.classList.toggle("on", AI.view === "charts");
+  if (AI.view === "charts") return;
   if (AI.view === "list") {
     const L = AI.list;
     box.innerHTML = `<div class="aitool"><b>지난 대화</b> · 누르면 이어서 물을 수 있어요 (집 PC 의 kospi\\chats 폴더에 저장)</div>` + (L == null ? `<div class="aitool">불러오는 중…</div>`
@@ -84,11 +86,59 @@ function aiRender() {
     · 그래도 안 되면 kospi 폴더의 <code>ask_server.py</code> 를 더블클릭.</div>` : "";
   box.innerHTML = off + AI.msgs.map(t => `<div class="aim me">${esc(t.q)}</div>
     ${t.steps.length ? `<div class="aitool">${t.steps.slice(-6).map(s => "· " + esc(s)).join("<br>")}${t.steps.length > 6 ? `<br>· … 외 ${t.steps.length - 6}개` : ""}</div>` : ""}
-    ${t.answer ? `<div class="aim">${aiMd(t.answer)}</div>` : ""}${t.model ? `<div class="aitool">모델: ${esc(aiModelName(t.model))}${t.effort ? " · 깊이 " + esc(t.effort) : ""}</div>` : ""}`).join("")
+    ${t.answer ? `<div class="aim">${aiMd(t.answer).replace(/\[\[chart:([A-Za-z0-9_-]+)\]\]/g, (m, id) => `<div class="aichart" data-chart="${id}"></div>`)}</div>` : ""}${t.model ? `<div class="aitool">모델: ${esc(aiModelName(t.model))}${t.effort ? " · 깊이 " + esc(t.effort) : ""}</div>` : ""}`).join("")
     + (AI.busy ? `<div class="aitool">Claude Code 가 데이터를 보는 중… ${AI.msgs.at(-1)?.wait ? AI.msgs.at(-1).wait + "초 지남" : "(보통 20초~2분)"}</div>` : "")
     + (!AI.msgs.length && AI.ok ? `<div class="aitool">집 PC 의 Claude Code 가 kospi.db·사이트 데이터·지난 메모(notes)를 보고 답해요. 지금 보는 화면도 같이 알려 줘요.<br>예) "이 종목 최근 외국인 수급이랑 주가 같이 봐 줘", "이거 기억해: …"</div>` : "");
+  aiCharts(box);
   box.scrollTop = box.scrollHeight;
   const b = $("#aisend"); if (b) { b.textContent = AI.busy ? "멈춤" : "보내기"; }
+}
+/* Claude 가 집 PC 의 charts/<id>.json 으로 남긴 그래프를 그림. 한 번 그린 건 다시 그리지 않고 옮겨 붙임 */
+AI.chartEls = {};
+async function aiChartData(id) { return (AI.chartData ||= {})[id] ||= fetch(AI_URL + "/chart?id=" + id).then(r => r.ok ? r.json() : null).catch(() => null); }
+function aiDrawChart(host, c, height) {
+  if (!c || !Array.isArray(c.x) || !Array.isArray(c.series)) { host.innerHTML = `<p class="small muted">그래프를 못 불러왔어요.</p>`; return; }
+  const iso = c.x.every(x => /^\d{4}-\d{2}-\d{2}/.test(String(x)));
+  host.innerHTML = `<div class="small"><b>${esc(c.title || "")}</b> <span class="muted">${esc(c.note || "")}${c.unit ? " · " + esc(c.unit) : ""}</span> <a href="#" data-big="1">크게 보기</a></div><div class="aich"></div>`;
+  if (!iso) { host.querySelector(".aich").innerHTML = `<p class="small muted">날짜가 아닌 그래프는 아직 못 그려요.</p>`; return; }
+  const left = c.series.filter(s => s.axis !== "right"), right = c.series.filter(s => s.axis === "right");
+  const u = lineChart(host.querySelector(".aich"), c.x.map(x => String(x).slice(0, 10)), left.map(s => ({ label: s.name, data: s.data })), { height, ref: c.ref ?? null, focus: true });
+  S.charts = S.charts.filter(x => x !== u);   // 화면 이동 때 지워지지 않게 (사이드바 것)
+  if (right.length) host.querySelector(".aich").insertAdjacentHTML("beforeend", `<p class="small muted">오른쪽 축: ${right.map(s => esc(s.name)).join(", ")} (크게 보기에서 함께 봐요)</p>`);
+  host.querySelector("[data-big]").onclick = e => { e.preventDefault(); aiBig(c); };
+}
+function aiBig(c) {   // 화면 가운데 크게 (오른쪽 축 포함)
+  document.getElementById("aibigv")?.remove();
+  document.body.insertAdjacentHTML("beforeend", `<div id="aibigv"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>${esc(c.title || "")}</b><button id="aibigx">✕ 닫기</button></div><div class="small muted">${esc(c.note || "")}</div><div id="aibigc"></div></div></div>`);
+  const host = $("#aibigc"), xs = c.x.map(x => Date.parse(String(x).slice(0, 10) + "T00:00:00Z") / 1000), sub = css("--sub"), rule = css("--rule");
+  const pal = [css("--ink"), css("--up"), css("--down"), "#b07d2a", "#7a52b3", "#2f8f9d", css("--accent"), css("--faint")], hasR = c.series.some(s => s.axis === "right");
+  const u = new uPlot({ width: Math.max(320, host.clientWidth - 4), height: Math.min(560, innerHeight - 200), cursor: { drag: { x: true, y: false } }, focus: { alpha: 0.25 },
+    scales: { x: { time: true }, y: {}, r: {} },
+    axes: [{ stroke: sub, grid: { stroke: rule } }, { scale: "y", stroke: sub, grid: { stroke: rule }, size: 60 }, ...(hasR ? [{ scale: "r", side: 1, stroke: sub, grid: { show: false }, size: 60 }] : [])],
+    series: [{ label: "날짜", value: (uu, v) => v == null ? "–" : new Date(v * 1000).toISOString().slice(0, 10) },
+      ...c.series.map((s, i) => ({ label: s.name, scale: s.axis === "right" ? "r" : "y", stroke: pal[i % pal.length], width: 1.8, spanGaps: true, dash: s.axis === "right" ? [5, 4] : undefined, points: { show: false } }))],
+    hooks: { setSelect: [uu => { if (uu.select.width > 10) uu.setScale("x", { min: uu.posToVal(uu.select.left, "x"), max: uu.posToVal(uu.select.left + uu.select.width, "x") }); uu.setSelect({ width: 0, height: 0 }, false); }] },
+  }, [xs, ...c.series.map(s => s.data)], host);
+  host.ondblclick = () => u.setScale("x", { min: xs[0], max: xs.at(-1) });
+  const close = () => { u.destroy(); $("#aibigv")?.remove(); };
+  $("#aibigx").onclick = close; $("#aibigv").onclick = e => { if (e.target.id === "aibigv") close(); };
+}
+function aiCharts(box) {
+  box.querySelectorAll(".aichart[data-chart]").forEach(async ph => {
+    const id = ph.dataset.chart;
+    if (AI.chartEls[id]) { ph.replaceWith(AI.chartEls[id]); return; }
+    const el = document.createElement("div"); el.className = "aichart"; AI.chartEls[id] = el; ph.replaceWith(el);
+    el.innerHTML = `<p class="small muted">그래프 불러오는 중…</p>`;
+    aiDrawChart(el, await aiChartData(id), 220);
+  });
+}
+async function aiShowCharts() {
+  AI.view = "charts"; aiRender();
+  let L; try { const r = await fetch(AI_URL + "/charts"); L = r.ok ? await r.json() : "old"; } catch { L = "off"; }
+  const box = $("#aimsgs"); if (!box || AI.view !== "charts") return;
+  box.innerHTML = `<div class="aitool"><b>Claude 가 만든 그래프</b> · 집 PC 의 kospi\\charts 폴더 · 누르면 크게 봐요</div>` + (L === "off" ? `<div class="aitool">집 PC 연결이 안 돼요.</div>` : L === "old" ? `<div class="aitool">연결 프로그램이 곧 새 버전으로 바뀌어요 (30분 안에 저절로).</div>`
+    : !L.length ? `<div class="aitool">아직 없어요. "현금 비중 규칙 백테스트 그래프로 보여 줘"처럼 물어보면 생겨요.</div>`
+    : L.map(c => `<div class="aichat" data-chartid="${esc(c.id)}"><div><b>${esc(c.title || c.id)}</b><small class="muted"> · ${esc(c.at)}</small></div></div>`).join(""));
 }
 function aiLayout() {   // 사이드바가 열리면 본문을 그만큼 왼쪽으로 (가리지 않게). 좁은 화면은 전체 덮기
   const p = $("#aipanel"), open = p && !p.hidden, w = store.get("aiw", 460), wide = innerWidth >= 900;
@@ -100,7 +150,7 @@ function aiInit() {
   if ($("#aifab")) return;
   document.body.insertAdjacentHTML("beforeend", `<button id="aifab" title="집 PC 의 Claude Code 에게 묻기">Claude에게 묻기</button>
     <aside id="aipanel" hidden><div id="aigrip" title="끌어서 너비 조절"></div>
-      <div class="aihead"><button id="ailistb" title="지난 대화">☰ 대화</button><b>Claude <small class="muted">집 PC</small></b>
+      <div class="aihead"><button id="ailistb" title="지난 대화">☰ 대화</button><button id="aichartb" title="Claude 가 만든 그래프">📈 그래프</button><b>Claude <small class="muted">집 PC</small></b>
         <button id="aiclear" title="새 대화">＋ 새 대화</button><button id="aiclose" title="닫기">✕</button></div>
       <div class="aihead aiopts"><select id="aimodel" aria-label="모델">${[["", "모델: 기본 (Claude Code 설정)"], ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 5.5"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aimodel2", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
         <select id="aieffort" aria-label="생각 깊이" title="생각 깊이 (높을수록 꼼꼼하지만 느리고 사용량이 많아요)">${[["", "깊이: 기본"], ["low", "깊이: 낮음"], ["medium", "깊이: 보통"], ["high", "깊이: 높음"], ["xhigh", "깊이: 아주 높음"], ["max", "깊이: 최대"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aieffort", "") ? "selected" : ""}>${l}</option>`).join("")}</select></div>
@@ -111,9 +161,11 @@ function aiInit() {
   $("#aiclose").onclick = () => open(false);
   $("#aiclear").onclick = () => { if (!AI.busy) { AI.msgs = []; AI.session = null; AI.cid = null; AI.view = "chat"; aiRender(); $("#aiq").focus(); } };
   $("#ailistb").onclick = () => AI.view === "list" ? (AI.view = "chat", aiRender()) : aiShowList();
+  $("#aichartb").onclick = () => AI.view === "charts" ? (AI.view = "chat", aiRender()) : aiShowCharts();
   $("#aimsgs").onclick = async e => { const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation();
       await fetch(AI_URL + "/chat/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: d.dataset.del }) }).catch(() => {});
       if (AI.cid === d.dataset.del) { AI.cid = null; AI.session = null; AI.msgs = []; } return aiShowList(); }
+    const g = e.target.closest("[data-chartid]"); if (g) { const c = await aiChartData(g.dataset.chartid); if (c) aiBig(c); return; }
     const c = e.target.closest(".aichat"); if (c && !AI.busy) aiOpen(c.dataset.id); };
   $("#aimodel").onchange = e => store.set("aimodel2", e.target.value);
   $("#aieffort").onchange = e => store.set("aieffort", e.target.value);
