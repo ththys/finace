@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)"]
-VERSION = 8
+VERSION = 9
 CHARTS = os.path.join(HERE, "charts")   # Claude 가 만든 그래프 데이터 (사이트가 그려 줌)
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
@@ -34,6 +34,19 @@ def claude_cmd():
             if os.path.exists(p):
                 exe = p
     return exe
+
+
+def conda_env():
+    """Claude 가 부르는 python 이 이 서버를 돌리는 Anaconda python(pandas·scipy 있음)이 되게 PATH 맨 앞에 넣음.
+    Anaconda 는 보통 PATH 에 없어서, 그냥 두면 다른 python(numpy 만 있는 것 등)이 잡힘."""
+    env = {**os.environ, "PYTHONUTF8": "1"}
+    base = os.path.dirname(sys.executable)
+    dirs = [base, os.path.join(base, "Scripts"), os.path.join(base, "Library", "bin"),
+            os.path.join(base, "Library", "usr", "bin"), os.path.join(base, "Library", "mingw-w64", "bin")]
+    env["PATH"] = os.pathsep.join([d for d in dirs if os.path.isdir(d)] + [env.get("PATH", "")])
+    if os.path.isdir(os.path.join(base, "conda-meta")):
+        env["CONDA_PREFIX"] = base
+    return env
 
 
 def log(msg):
@@ -183,7 +196,7 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
-        env = {**os.environ, "PYTHONUTF8": "1"}
+        env = conda_env()
         wlock, done, t0, nlines = threading.Lock(), threading.Event(), time.time(), [0]
 
         def send(b):
