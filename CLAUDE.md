@@ -81,7 +81,7 @@ python -m pyflakes dashboard/*.py tools/*.py && for f in web/*.js; do node --che
 
 - 저장소는 data 커밋으로 한 달 100MB 넘게 커진다. 사용자 허락으로 매달 1일 클라우드 예약 작업이 data/·cal 생성 파일의 지난 버전만 지운다(git filter-repo, 코드 기록은 남김, 2026-12-01 첫 정리 128→96MB). GITHUB_TOKEN 은 워크플로 파일이 든 커밋을 못 올려서 Actions 로는 못 함.
 - 일정 메뉴(viewCal: 달력·해석 EVINFO·TradingView 경제 일정 위젯 탭; 경제지표는 Actions tvcal.yml 이 2시간마다 cal/tv.json·tvinfo.json, 하루 한 번 tvhist.json(5년 발표치)·mkt.json(Yahoo S&P·나스닥·미10년) 으로 받아 둠; '지표 vs 시장 비교' 탭 viewCmp)와 홈 '다가오는 일정'(목록) = cal/events.json(FOMC·미국 CPI·고용·한은, covered 날짜까지) + 옵션 만기(계산). 매년 12월 초 예약 작업으로 다음 해 일정을 공식 사이트에서 확인해 넣는다.
-- 대출 이벤트 뉴스: Actions loan.yml(매일 8:17 KST, .github/scripts/loan.py)이 구글 뉴스 RSS 검색 → cal/loan.json {updated, items[{t,d,src,url,broker,rate,first}], errors}. 최근 90일, first = 처음 본 날.
+- 대출 이벤트 뉴스: Actions loan.yml(매일 19:17 KST, .github/scripts/loan.py)이 구글 뉴스 RSS 검색 → cal/loan.json {updated, items[{t,d,src,url,broker,rate,first}], errors}. 최근 90일, first = 처음 본 날.
 - 해가 바뀌면 px/vol/ohlc/fund 의 지난해 월 파일(M2026-*)이 연 파일로 합쳐진다. 옛 월 파일은 원격에 남는다(지우는 기능 없음).
 - 리포트는 Firestore 문서 하나(1MB 제한, 넘으면 오래된 것부터 버림). 관심종목이 수십 개로 늘면 종목별 문서로 나눠야 한다.
 - 사용자가 말해 둔 다음 단계: 실시간 가격, 리포트 PDF → LLM 요약 에이전트(섹터 → 종목 구조), 포트폴리오 손익, 실적 캘린더, 스크리너 백테스트.
