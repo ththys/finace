@@ -4,6 +4,7 @@
 /* ---------------- 홈 ---------------- */
 function viewHome(app) {
   const h = S.home, m = h.market;
+  setTimeout(() => { const b = app.querySelector(".brief"); if (b) loanAlert(b); });
   app.innerHTML = `
   <div class="grid">
     <div class="block" style="display:grid;grid-template-columns:minmax(0,1fr);gap:26px;align-content:start">
@@ -766,8 +767,10 @@ function viewSim(app) {
       <p class="small muted">VKOSPI·외국인 수급·옵션 감마·신용 잔고로 코스피가 움직일 폭을 어림하고, 그만큼 움직였을 때 비중을 바꾸고 다시 돌아오면 지금 자산 100 이 얼마가 되는지 계산해요. 예측이 아니라 '이 정도 범위를 각오'하는 용도예요.</p></div>
     <section class="block"><div class="kicker">1 · 앞으로 움직일 폭</div><div id="s1"><p class="loading">불러오는 중…</p></div></section>
     <section class="block"><div class="kicker">2 · 비중 조절 시뮬레이션 (지금 자산 = 100)</div><div id="s2"></div></section>
+    <section class="block" id="loanbox"><div class="kicker">주식담보대출·신용융자 금리 이벤트 소식</div><div id="s4"><p class="loading">불러오는 중…</p></div></section>
     <section class="block"><div class="kicker">모델 설명</div><div class="small muted" id="s3"></div></section>
   </div>`;
+  drawLoanNews($("#s4"));
   Promise.all([loadX("macro"), loadX("flow"), loadX("gex")]).then(([mac, flow, gex]) => {
     if (!mac?.IDX_KOSPI) { $("#s1").innerHTML = NODATA("매크로"); return; }
     const C = simCalib(mac, flow), capJo = S.stocks.reduce((a, s) => a + (s.cap || 0), 0) / 10000;
@@ -843,5 +846,28 @@ function viewSim(app) {
       <li><b>신용</b>: 크게 떨어지면 반대매매가 더 팔게 만들어요. 신용 잔고 역사 자료가 사이트에 없어 하락 쪽에만 곱하는 가정 배수로 뒀어요. 잔고는 금융투자협회 발표치를 넣으세요(기본 25.0조 = 11-27 기준 24.99조).</li>
       <li><b>비중 조절</b>: 지금 자산 100 = 주식 w0 + 현금. 시장이 d% 움직이면 주식이 베타×d 만큼 변하고, 그날 비중을 w1 로 맞추며 바뀐 금액에 매매 비용을 빼요. 그 뒤 시장이 움직인 폭의 복구% 만큼 되돌아와요 (100% = 원래 지수로 복귀). 현금 이자·세금은 뺐어요.</li></ul>`;
     draw1(); draw2();
+    if (location.hash.includes("loan")) setTimeout(() => $("#loanbox")?.scrollIntoView({ behavior: "smooth" }), 100);
   });
+}
+
+/* 주식담보대출·신용융자 금리 이벤트 뉴스: Actions loan.yml 이 매일 아침 cal/loan.json 으로 받아 둠.
+   처음 본 날(first)이 마지막으로 본 날(kd_loanseen)보다 뒤면 '새 소식' — 홈에 알림 띠, 시뮬 화면에 목록 */
+const loadLoan = () => fetch("cal/loan.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null);
+async function drawLoanNews(el) {
+  const L = await loadLoan(); if (!el || !document.body.contains(el)) return;
+  if (!L?.items?.length) { el.innerHTML = `<p class="small muted">아직 모은 소식이 없어요. 매일 아침 8시쯤 뉴스를 검색해 채워요.</p>`; return; }
+  const seen = store.get("loanseen", ""), rows = L.items.slice(0, 40);
+  el.innerHTML = `<p class="small muted">매일 아침 뉴스에서 '담보대출·신용융자' + '이벤트·우대·인하' 기사를 찾아 모아요 (최근 90일, 마지막 확인 ${esc(L.updated)}). 기간·조건은 기사와 증권사 공지로 꼭 확인하세요.</p>
+    <div style="overflow-x:auto"><table><tr><th style="text-align:left">날짜</th><th style="text-align:left">증권사</th><th>기사 속 금리</th><th style="text-align:left">기사</th></tr>
+    ${rows.map(x => `<tr><td>${esc(x.d)}${x.first > seen ? ' <b class="up" style="font-size:11px">새</b>' : ""}</td><td>${esc(x.broker || "–")}</td><td>${x.rate != null ? x.rate + "%" : "–"}</td>
+      <td style="text-align:left;white-space:normal"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.t)}</a> <small class="muted">${esc(x.src || "")}</small></td></tr>`).join("")}</table></div>`;
+  store.set("loanseen", L.items.reduce((m, x) => x.first > m ? x.first : m, seen));
+}
+async function loanAlert(anchor) {   // 홈: 안 본 새 소식이 있으면 한 줄 알림
+  const L = await loadLoan(); if (!L?.items?.length || !document.body.contains(anchor)) return;
+  const seen = store.get("loanseen", ""), fresh = L.items.filter(x => x.first > seen);
+  if (!fresh.length) return;
+  const best = fresh.filter(x => x.rate != null).sort((a, b) => a.rate - b.rate)[0];
+  anchor.insertAdjacentHTML("afterend", `<a href="#sim/loan" class="block small" style="display:block;padding:10px 12px;border:1px solid var(--rule);border-radius:8px;text-decoration:none;color:var(--ink)">
+    <b class="up">새 소식</b> 주식담보대출·신용 금리 이벤트 ${fresh.length}건${best ? ` · 가장 낮은 ${best.rate}% (${esc(best.broker || best.src || "")})` : ""} — 눌러서 보기</a>`);
 }

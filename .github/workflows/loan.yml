@@ -1,0 +1,21 @@
+name: loan
+on:
+  schedule:
+    - cron: "17 23 * * *"   # 한국 시간 매일 아침 8:17
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/scripts/loan.py", ".github/workflows/loan.yml"]
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/loan.py
+      - run: |
+          git add cal/
+          git diff --cached --quiet && exit 0
+          git -c user.name=site-bot -c user.email=site-bot@users.noreply.github.com commit -m "Loan event news"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
