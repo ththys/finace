@@ -26,7 +26,7 @@ Firebase (Auth + Firestore) = 개인 데이터만: 로그인(구글), 관심종�
 |---|---|
 | core.js | 도구($·fmt·store), 상태 `S`, 로그인 `FB`(fbInit·관심종목), 데이터 읽기(loadChunk·loadRange·periodData·capIndex — 기간 바의 시총가중/동일가중 kd_wmode 따름), 기간 바, lineChart(마우스 십자선·휠 확대·드래그 이동·focus)·xyChart·sortableTable·검색, 추세 밴드(fitBand·bandControls), 전 종목 지표 `universe()`(+퀀트 점수·시장 체력), 실시간 시세 `livePrices`(네이버 polling JSONP, 실패하면 종가) |
 | stock.js | 종목 차트: candleView(일·주·월봉, 휠·드래그, 보조지표, 그린 선, 매물대는 보이는 구간·고가~저가 분배), 선/수익률 비교, PER·PBR 밴드, 종목 수급, viewStock·renderStock |
-| market.js | 홈(viewHome·지수 추세·연속 등락 통계 streakStats·시장 체력·내 선 알림), 섹터(RRG, 섹터 안 종목별 수익률 막대·큰 8종목 흐름+동일가중 평균선), 수급·파생·매크로(viewFlow: 레버리지 ETF 리밸런싱 추정, 내재 vs 실현 변동성), 시뮬(viewSim: VKOSPI/EWMA σ × 2001~ 실제 분포 × 외국인 5일 분위 배수 × 감마·신용 가정 배수로 변동 폭, 비중 w0→w1·복구%로 자산 100 계산, 설정 kd_sim_*) |
+| market.js | 홈(viewHome·지수 추세·연속 등락 통계 streakStats·시장 체력·내 선 알림), 섹터(RRG, 섹터 안 종목별 수익률 막대·큰 8종목 흐름+동일가중 평균선), 수급·파생·매크로(viewFlow: 레버리지 ETF 리밸런싱 추정, 내재 vs 실현 변동성), 시뮬(viewSim: VKOSPI/EWMA σ × 2001~ 실제 분포 × 외국인 5일 분위 배수 × 감마·신용 가정 배수로 변동 폭, 비중 w0→w1·복구%로 자산 100 계산, 설정 kd_sim_*; 아래에 주식담보대출·신용 금리 이벤트 뉴스 목록 drawLoanNews, 홈 '새 소식' 띠 loanAlert, kd_loanseen) |
 | lists.js | 스크리너(SF 필드·SPRESET), 관심종목(지수 점선·실시간 현재가 30초 갱신), 리포트(prepReports·목표가 레이더·[지금 리포트 받기]) |
 | ai.js | 오른쪽 아래 [Claude에게 묻기] → 집 PC 의 ask_server.py(127.0.0.1:8765)가 `claude -p`(사용자 Pro 구독, kospi 폴더의 CLAUDE.md·kospi.db·notes/)로 답함. 그 PC 브라우저에서만 연결됨. 오른쪽 사이드바(본문을 밀어냄, 너비 조절), 지난 대화는 PC 의 chats/*.json (ask_server /chats·/chat·/chat/delete). Claude 가 그린 그래프는 PC 의 charts/<id>.json(형식은 kospi_claude.md) → 답의 `[[chart:id]]` 자리에 그림, [📈 그래프] 목록·크게 보기(오른쪽 축) (/charts·/chart). ask_server 는 30분마다 자기와 CLAUDE.md(kospi_claude.md) 를 저장소 것으로 갱신. ask_server VERSION 올리면 collect 가 옛 것을 끄고 새로 켬 |
 | main.js | 화면 틀 `SHELL`(머리글·메뉴), 투자일지 iframe, ROUTES·route, boot |
@@ -81,6 +81,7 @@ python -m pyflakes dashboard/*.py tools/*.py && for f in web/*.js; do node --che
 
 - 저장소는 data 커밋으로 한 달 100MB 넘게 커진다. 사용자 허락으로 매달 1일 클라우드 예약 작업이 data/·cal 생성 파일의 지난 버전만 지운다(git filter-repo, 코드 기록은 남김, 2026-12-01 첫 정리 128→96MB). GITHUB_TOKEN 은 워크플로 파일이 든 커밋을 못 올려서 Actions 로는 못 함.
 - 일정 메뉴(viewCal: 달력·해석 EVINFO·TradingView 경제 일정 위젯 탭; 경제지표는 Actions tvcal.yml 이 2시간마다 cal/tv.json·tvinfo.json, 하루 한 번 tvhist.json(5년 발표치)·mkt.json(Yahoo S&P·나스닥·미10년) 으로 받아 둠; '지표 vs 시장 비교' 탭 viewCmp)와 홈 '다가오는 일정'(목록) = cal/events.json(FOMC·미국 CPI·고용·한은, covered 날짜까지) + 옵션 만기(계산). 매년 12월 초 예약 작업으로 다음 해 일정을 공식 사이트에서 확인해 넣는다.
+- 대출 이벤트 뉴스: Actions loan.yml(매일 8:17 KST, .github/scripts/loan.py)이 구글 뉴스 RSS 검색 → cal/loan.json {updated, items[{t,d,src,url,broker,rate,first}], errors}. 최근 90일, first = 처음 본 날.
 - 해가 바뀌면 px/vol/ohlc/fund 의 지난해 월 파일(M2026-*)이 연 파일로 합쳐진다. 옛 월 파일은 원격에 남는다(지우는 기능 없음).
 - 리포트는 Firestore 문서 하나(1MB 제한, 넘으면 오래된 것부터 버림). 관심종목이 수십 개로 늘면 종목별 문서로 나눠야 한다.
 - 사용자가 말해 둔 다음 단계: 실시간 가격, 리포트 PDF → LLM 요약 에이전트(섹터 → 종목 구조), 포트폴리오 손익, 실적 캘린더, 스크리너 백테스트.
