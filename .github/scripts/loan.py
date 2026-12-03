@@ -13,7 +13,8 @@ import xml.etree.ElementTree as ET
 QUERIES = ["주식담보대출 이벤트", "주식담보대출 금리 우대", "신용융자 우대금리 이벤트", "신용융자 금리 인하 증권", "담보대출 금리 이벤트 증권사", "증권 대출 갈아타기 금리"]
 BROKERS = ["미래에셋", "한국투자", "한투", "키움", "삼성증권", "NH투자", "KB증권", "신한투자", "하나증권", "메리츠", "대신", "LS증권", "토스증권", "카카오페이증권",
            "우리투자", "한화투자", "다올", "BNK", "DB증권", "DB금융", "유진", "교보", "현대차증권", "IBK", "SK증권", "iM증권", "하이투자", "한양증권", "부국", "유안타", "상상인", "케이프", "신영", "흥국", "리딩", "코리아에셋"]
-NEED_A = re.compile(r"담보대출|담보융자|신용융자|신용공여|주식대출|매담대|신용·|신용 ")
+NEED_A = re.compile(r"담보대출|담보융자|신용융자|신용공여|주식대출|매담대|신용·")
+NOT = re.compile(r"부동산|주택|주담대|전세|아파트|사업자|은행|카뱅|저축|보험|카드|캐피탈|베트남|호치민|중국|미국")
 NEED_B = re.compile(r"이벤트|우대|인하|낮춰|할인|무이자|갈아타|0%|프로모션")
 RATE = re.compile(r"(?:연\s*)?(\d{1,2}(?:\.\d{1,2})?)\s*%")
 now = dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
@@ -37,6 +38,10 @@ def fetch(q):
         yield {"t": t, "d": d, "src": src, "url": it.findtext("link") or ""}
 
 
+def ok(t):   # 증권사 주식 대출 금리 소식만 (은행·부동산 대출 기사 빼기)
+    return bool(NEED_A.search(t) and NEED_B.search(t) and not NOT.search(t) and ("증권" in t or any(b in t for b in BROKERS)))
+
+
 def key(t):
     return re.sub(r"[^0-9A-Za-z가-힣%.]", "", t)[:40]
 
@@ -50,7 +55,7 @@ errors, found = [], {}
 for q in QUERIES:
     try:
         for x in fetch(q):
-            if not (NEED_A.search(x["t"]) and NEED_B.search(x["t"])):
+            if not ok(x["t"]):
                 continue
             k = key(x["t"])
             if k in found:
@@ -64,7 +69,7 @@ for q in QUERIES:
 # 예전에 찾은 것도 90일은 남겨 둠 (검색 결과에서 빠져도)
 cut = (now - dt.timedelta(days=90)).strftime("%Y-%m-%d")
 for k, x in seen.items():
-    if k not in found and x.get("d", "") >= cut:
+    if k not in found and x.get("d", "") >= cut and ok(x["t"]):
         found[k] = x
 items = sorted((x for x in found.values() if x.get("d", "") >= cut), key=lambda x: (x["d"], x["first"]), reverse=True)[:120]
 if not items and errors:
