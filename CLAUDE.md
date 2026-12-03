@@ -77,12 +77,22 @@ python -m pyflakes dashboard/*.py tools/*.py && for f in web/*.js; do node --che
 - 화면을 바꿨으면 /tmp/smoke_now 의 스크린샷을 직접 본다. 이 환경에서는 실제 사이트(github.io)와 집 PC에 접속이 안 될 수 있으니, 직접 확인 못 한 것은 그렇다고 말한다.
 - 푸시하면 1분쯤 뒤 사이트에 반영되고(.nojekyll, 빌드 없음), 사용자는 새로고침만 하면 된다.
 
+## 사용자가 정한 것 (뒤집지 말 것)
+
+1. 답은 한국어·쉬운 말·짧게, 한 일과 확인한 것 위주. 확인 못 한 건 확인 못 했다고 말한다 — 안 되는 걸 된다고 해서 크게 화낸 적이 있음.
+2. 사용자에게 kospi.bat 다시 돌리기·재부팅 같은 수작업을 반복해서 시키지 않는다 — 집 PC 코드는 updater·ask_server 자기 갱신으로 바뀌게 만든다. 매번 전부 다시 받는 것도 싫어함(up_to_date·fingerprint 로 건너뜀).
+3. 집 PC에 원격 명령(device_bash)은 쓰지 않는다 — 사용자가 회사 PC 등에서 권한 주기 어렵다고 함. 확인은 파일 읽기(last_run.log·ask_server.log)로.
+4. 증권사 API 를 붙이면 조회(잔고·체결)만. 주문 기능은 넣지 않는다.
+5. 저장소 기록 지우기는 매달 data 정리(허락받음)만. 다른 기록 고쳐 쓰기·삭제는 먼저 묻는다.
+6. 재구축 요청서 같은 문서는 사용자가 요청할 때만 고친다.
+7. 시간은 사용자가 대응할 수 있게: 대출 뉴스 검색은 저녁(아침엔 대응 못 함).
+
 ## 알아 둘 것 · 남은 일
 
 - 저장소는 data 커밋으로 한 달 100MB 넘게 커진다. 사용자 허락으로 매달 1일 클라우드 예약 작업이 data/·cal 생성 파일의 지난 버전만 지운다(git filter-repo, 코드 기록은 남김, 2026-12-01 첫 정리 128→96MB). GITHUB_TOKEN 은 워크플로 파일이 든 커밋을 못 올려서 Actions 로는 못 함.
-- 일정 메뉴(viewCal: 달력·해석 EVINFO·TradingView 경제 일정 위젯 탭; 경제지표는 Actions tvcal.yml 이 2시간마다 cal/tv.json·tvinfo.json, 하루 한 번 tvhist.json(5년 발표치)·mkt.json(Yahoo S&P·나스닥·미10년) 으로 받아 둠; '지표 vs 시장 비교' 탭 viewCmp)와 홈 '다가오는 일정'(목록) = cal/events.json(FOMC·미국 CPI·고용·한은, covered 날짜까지) + 옵션 만기(계산). 매년 12월 초 예약 작업으로 다음 해 일정을 공식 사이트에서 확인해 넣는다.
+- 일정 메뉴(viewCal: 달력·해석 EVINFO·TradingView 경제 일정 위젯 탭; 경제지표는 Actions tvcal.yml 이 2시간마다 cal/tv.json·tvinfo.json, 하루 한 번 tvhist.json(5년 발표치)·mkt.json(Yahoo S&P·나스닥·미10년) 으로 받아 둠; '지표 vs 시장 비교' 탭 viewCmp)와 홈 '다가오는 일정'(목록) = cal/events.json(FOMC·미국 CPI·고용·한은, covered 날짜까지) + 옵션 만기(계산). 매년 12월 초에 다음 해 일정을 공식 사이트에서 확인해 넣는다 (지금 2027년 말까지 들어 있음).
 - 대출 이벤트 뉴스: Actions loan.yml(매일 19:17 KST, .github/scripts/loan.py)이 구글 뉴스 RSS 검색 → cal/loan.json {updated, items[{t,d,src,url,broker,rate,first}], errors}. 최근 90일, first = 처음 본 날.
 - 해가 바뀌면 px/vol/ohlc/fund 의 지난해 월 파일(M2026-*)이 연 파일로 합쳐진다. 옛 월 파일은 원격에 남는다(지우는 기능 없음).
 - 리포트는 Firestore 문서 하나(1MB 제한, 넘으면 오래된 것부터 버림). 관심종목이 수십 개로 늘면 종목별 문서로 나눠야 한다.
 - 사용자가 말해 둔 다음 단계: 실시간 가격, 리포트 PDF → LLM 요약 에이전트(섹터 → 종목 구조), 포트폴리오 손익, 실적 캘린더, 스크리너 백테스트.
-- 문서(재구축 요청서 등)는 사용자가 요청할 때만 고친다.
+- 이어받을 땐 HANDOFF.md 가 있으면 먼저 읽는다.
