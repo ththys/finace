@@ -1,7 +1,7 @@
 name: loan
 on:
   schedule:
-    - cron: "17 23 * * *"   # 한국 시간 매일 아침 8:17
+    - cron: "17 10 * * *"   # 한국 시간 매일 저녁 7:17
   workflow_dispatch:
   push:
     branches: [main]

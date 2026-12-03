@@ -855,9 +855,9 @@ function viewSim(app) {
 const loadLoan = () => fetch("cal/loan.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null);
 async function drawLoanNews(el) {
   const L = await loadLoan(); if (!el || !document.body.contains(el)) return;
-  if (!L?.items?.length) { el.innerHTML = `<p class="small muted">아직 모은 소식이 없어요. 매일 아침 8시쯤 뉴스를 검색해 채워요.</p>`; return; }
+  if (!L?.items?.length) { el.innerHTML = `<p class="small muted">아직 모은 소식이 없어요. 매일 저녁 7시쯤 뉴스를 검색해 채워요.</p>`; return; }
   const seen = store.get("loanseen", ""), rows = L.items.slice(0, 40);
-  el.innerHTML = `<p class="small muted">매일 아침 뉴스에서 '담보대출·신용융자' + '이벤트·우대·인하' 기사를 찾아 모아요 (최근 90일, 마지막 확인 ${esc(L.updated)}). 기간·조건은 기사와 증권사 공지로 꼭 확인하세요.</p>
+  el.innerHTML = `<p class="small muted">매일 저녁 뉴스에서 '담보대출·신용융자' + '이벤트·우대·인하' 기사를 찾아 모아요 (최근 90일, 마지막 확인 ${esc(L.updated)}). 기간·조건은 기사와 증권사 공지로 꼭 확인하세요.</p>
     <div style="overflow-x:auto"><table><tr><th style="text-align:left">날짜</th><th style="text-align:left">증권사</th><th>기사 속 금리</th><th style="text-align:left">기사</th></tr>
     ${rows.map(x => `<tr><td>${esc(x.d)}${x.first > seen ? ' <b class="up" style="font-size:11px">새</b>' : ""}</td><td>${esc(x.broker || "–")}</td><td>${x.rate != null ? x.rate + "%" : "–"}</td>
       <td style="text-align:left;white-space:normal"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.t)}</a> <small class="muted">${esc(x.src || "")}</small></td></tr>`).join("")}</table></div>`;
