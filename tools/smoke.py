@@ -117,6 +117,7 @@ def scenario(base, out):
         pg.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(status=200, body="", content_type="text/css"))
         pg.route("https://fonts.gstatic.com/**", lambda r: r.abort())
         pg.route("https://polling.finance.naver.com/**", fake_live)      # 실시간 시세도 가짜 (화면이 매번 같게)
+        pg.clock.set_fixed_time("2026-12-02T14:00:00+09:00")             # 시계도 고정 (실시간 시각·D-day 글자가 매번 같게)
         pg.on("pageerror", lambda e: errs.append(f"[{cur[0]}] {e}"))
         pg.on("console", lambda m: m.type == "error" and not any(x in m.text for x in ("gstatic", "ERR_FAILED", "status of 404")) and errs.append(f"[{cur[0]}] console: {m.text[:200]}"))
         ready = "typeof S !== 'undefined' && S.meta && S.home"
