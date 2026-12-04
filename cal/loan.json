@@ -1,15 +1,6 @@
 {
-"updated": "2026-12-03 17:22",
+"updated": "2026-12-04 16:10",
 "items": [
-{
-"t": "한양증권, 매도증권 담보융자 금리 연 9%→4.9% 인하",
-"d": "2026-12-03",
-"src": "SR타임스",
-"url": "https://news.google.com/rss/articles/CBMiaEFVX3lxTFBzcV9YdnhaQUQ3Z01ybTBFdFg5aEN4R3dRMC1jOXpIZHNheHotb3hrYndkOW5YRjFBU050elg4S29OYU1qZzhXaDRIX1J6Vk41czY0cnpjSE15aFBlT3Zkc2dMc0VJMzlI0gFrQVVfeXFMT3hSM2g2b294RXFYdTFaeHN6aVU1TTVkb0lxMkhuQmZOZ0J1NW5ZalNseTZlN3NuMHl5NVNQdUFXOTY2cjYzMzRlVl8wVktZc3FBbGUyYmRDVmdrdTZCcVAza0xRRlVmcUZMX1k?oc=5",
-"broker": "한양증권",
-"rate": 4.9,
-"first": "2026-12-03"
-},
 {
 "t": "한양증권, 매도증권 담보융자 금리 연 4.9%로 인하",
 "d": "2026-12-03",
@@ -24,6 +15,15 @@
 "d": "2026-12-03",
 "src": "파이낸셜뉴스",
 "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTFBNNWFFUDZHcC0tcDhYTWl6YjRBN0l3Sm1rdGlsZ2pjYnRNRlJHUnZkVVZyX0xwZi1jWTd6Wi1MWGZCM0xfVi1OcEt4eGEtLTJYeUhraTFELWRLUQ?oc=5",
+"broker": "한양증권",
+"rate": 4.9,
+"first": "2026-12-03"
+},
+{
+"t": "한양증권, 매도증권 담보융자 금리 연 9%→4.9% 인하",
+"d": "2026-12-03",
+"src": "SR타임스",
+"url": "https://news.google.com/rss/articles/CBMiaEFVX3lxTFBzcV9YdnhaQUQ3Z01ybTBFdFg5aEN4R3dRMC1jOXpIZHNheHotb3hrYndkOW5YRjFBU050elg4S29OYU1qZzhXaDRIX1J6Vk41czY0cnpjSE15aFBlT3Zkc2dMc0VJMzlI0gFrQVVfeXFMT3hSM2g2b294RXFYdTFaeHN6aVU1TTVkb0lxMkhuQmZOZ0J1NW5ZalNseTZlN3NuMHl5NVNQdUFXOTY2cjYzMzRlVl8wVktZc3FBbGUyYmRDVmdrdTZCcVAza0xRRlVmcUZMX1k?oc=5",
 "broker": "한양증권",
 "rate": 4.9,
 "first": "2026-12-03"
