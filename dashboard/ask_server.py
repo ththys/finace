@@ -21,7 +21,7 @@ PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)",
          "WebSearch", "WebFetch"]   # 웹 검색·웹페이지 읽기 (공시·제도 확인용, 사용자 요청 2026-12-04)
-VERSION = 10
+VERSION = 11
 CHARTS = os.path.join(HERE, "charts")   # Claude 가 만든 그래프 데이터 (사이트가 그려 줌)
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
@@ -50,6 +50,21 @@ def conda_env():
     return env
 
 
+def ensure_pkgs():
+    """PDF 읽기 라이브러리(pypdf·pdfplumber)가 없으면 한 번 설치 — Claude 가 리포트·공시 PDF 를 읽을 때 씀.
+    pillow<13: pdfplumber 최신판이 pillow 13 을 끌어와 streamlit 과 충돌해서 (2026-12-05)"""
+    import importlib.util
+    miss = [m for m in ("pypdf", "pdfplumber") if importlib.util.find_spec(m) is None]
+    if not miss:
+        return
+    try:
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", *miss, "pillow<13"], capture_output=True, text=True,
+                           timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        log(f"PDF 라이브러리 설치 {miss}: 코드 {r.returncode} {r.stderr[-200:]!r}")
+    except Exception as e:
+        log(f"PDF 라이브러리 설치 실패: {e!r}")
+
+
 def log(msg):
     """문제를 찾기 위한 기록 (이 폴더의 ask_server.log, 최근 것만)"""
     try:
@@ -64,6 +79,7 @@ def log(msg):
 
 _LOCK = threading.Lock()
 BUSY = [0]   # 지금 처리 중인 질문 수
+RUNNING = {}   # 대화(cid) → 지금 답하는 claude. 같은 대화에 새 질문이 오면 옛 것을 끔 (사이트의 '지금 보내기')
 
 
 def _chat_path(cid):
@@ -216,8 +232,18 @@ class H(BaseHTTPRequestHandler):
         try:
             log(f"실행: {os.path.basename(exe)} (도구 {len(TOOLS)}개)")
             # 질문은 표준입력으로 (명령줄로 넘기면 Windows 에서 한글·줄바꿈·따옴표가 깨질 수 있음)
+            old = RUNNING.get(cid) if cid else None
+            if old and old.poll() is None:
+                log("같은 대화의 앞 답을 멈추고 새 질문으로 (지금 보내기)")
+                try:
+                    old.kill()
+                    old.wait(5)
+                except Exception:
+                    pass
             p = subprocess.Popen(cmd, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE, env=env,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if cid:
+                RUNNING[cid] = p
             p.stdin.write(q.encode("utf-8"))
             p.stdin.close()
             threading.Thread(target=beat, daemon=True).start()
@@ -266,6 +292,8 @@ class H(BaseHTTPRequestHandler):
                 pass
             turn["answer"] = turn["answer"] or "(중단)"
         BUSY[0] -= 1
+        if cid and RUNNING.get(cid) is p:
+            RUNNING.pop(cid, None)
         if cid:
             try:
                 chat_save_turn(cid, turn, sid)
@@ -356,4 +384,5 @@ if __name__ == "__main__":
         sys.exit(print("이미 켜져 있어요."))
     print(f"사이트 ↔ Claude Code 연결 대기 중: http://127.0.0.1:{PORT} (이 창을 닫으면 꺼져요)")
     threading.Thread(target=self_update, daemon=True).start()
+    threading.Thread(target=ensure_pkgs, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
