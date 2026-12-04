@@ -150,6 +150,30 @@ function capIndex(pd, tickers) {
   }
   return wsum ? Array.from(acc, v => v / wsum) : null;
 }
+const isEq = () => store.get("wmode", "cap") === "eq";
+/** 홈 지수 차트용 동일가중 지수 (capIndex 동일가중과 같은 뜻): from 이후 첫 거래일(종목 100개 이상)에 종목마다 같은 금액을 산 경우, 시작 = 100 */
+async function eqIndex(mk, from) {
+  const { dates, series } = await loadSpan(from);
+  let b = Math.max(0, dates.findIndex(d => d >= from));
+  const cs = mktTickers(mk).map(t => ffill(series(t)));
+  while (b < dates.length - 1 && cs.reduce((n, c) => n + (c[b] != null), 0) < 100) b++;
+  const acc = new Float64Array(dates.length - b); let n = 0;
+  for (const c of cs) { const base = c[b]; if (base == null) continue; n++; for (let i = b; i < dates.length; i++) acc[i - b] += c[i] / base; }
+  return n ? { d: dates.slice(b), v: Array.from(acc, x => x / n * 100), n } : null;
+}
+/** 맨 위 숫자 줄의 동일가중판 (home.json market 과 같은 모양, 기준일 잡는 법도 build_site 와 같음) */
+async function eqMarket() {
+  const U = await universe(), D = U.D, L = U.L, y = +D[L].slice(0, 4), mo = +D[L].slice(5, 7), dd = +D[L].slice(8, 10);
+  const back = (yy, mm, days = 0) => { const last = new Date(Date.UTC(y - yy, mo - 1 - mm + 1, 0)).getUTCDate();   // 31일 → 그 달 말일 (pandas DateOffset 처럼)
+    const x = new Date(Date.UTC(y - yy, mo - 1 - mm, Math.min(dd, last)) - days * 864e5); return baseIndex(D, x.toISOString().slice(0, 10)); };
+  const bases = { "1D": L - 1, "1W": back(0, 0, 7), "1M": back(0, 1), "3M": back(0, 3), YTD: baseIndex(D, (y - 1) + "-12-31"), "1Y": back(1, 0) };
+  const pick = mk => mktTickers(mk).map(t => U.C[t]).filter(Boolean);
+  const avg = (cs, b, i) => { let s = 0, n = 0; if (b >= 0) for (const c of cs) if (c[b] && c[i] != null) { s += c[i] / c[b]; n++; } return n ? s / n : null; };
+  const chg = cs => Object.fromEntries(Object.entries(bases).map(([k, b]) => { const r = avg(cs, b, L); return [k, r == null ? null : (r - 1) * 100]; }));
+  const kp = pick("KOSPI"), kq = pick("KOSDAQ"), spark = [];
+  for (let i = Math.max(0, L - 119); i <= L; i++) { const r = avg(kp, bases["1Y"], i); spark.push(r == null ? null : r * 100); }
+  return { ...S.home.market, name: "코스피 동일가중", chg: chg(kp), kq: kq.length >= 20 ? chg(kq) : null, spark: { v: spark } };
+}
 /** 최근 n거래일 창 안의 고점 대비 낙폭 (각 날짜마다) */
 function rollDD(v, n) {
   const out = []; const q = [];  // 단조 감소 큐로 창 안 최댓값
@@ -204,7 +228,7 @@ function periodBar(onChange) {
   const fire = () => { const pr = store.get("preset", "YTD"); const st = pr === "CUSTOM" ? $("#pstart", el).value : presetStart(pr);
     $("#pinfo", el).textContent = `${st} → ${S.meta.asof}${store.get("wmode", "cap") === "eq" ? " · 동일가중" : ""}`; onChange(st); };
   el.querySelectorAll("#pwm button").forEach(b => b.onclick = () => {
-    el.querySelectorAll("#pwm button").forEach(x => x.classList.toggle("on", x === b)); store.set("wmode", b.dataset.w); fire(); });
+    el.querySelectorAll("#pwm button").forEach(x => x.classList.toggle("on", x === b)); store.set("wmode", b.dataset.w); S.repaintTape?.(); fire(); });
   el.querySelectorAll(".seg:not(#pwm) button").forEach(b => b.onclick = () => {
     el.querySelectorAll(".seg:not(#pwm) button").forEach(x => x.classList.toggle("on", x === b));
     store.set("preset", b.dataset.p); $("#pstart", el).hidden = b.dataset.p !== "CUSTOM"; fire(); });
