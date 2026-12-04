@@ -64,7 +64,7 @@ Firebase (Auth + Firestore) = 개인 데이터만: 로그인(구글), 관심종�
   publish 는 data/** 만 올린다 (index.html·web 은 건드리지 않음). 원격에 남은 옛 파일은 지우지 않는다.
 - `backfill_high_low` 는 예전에 고가·저가 없이 받은 날짜를 채우는 임시 작업(한 번에 700일, 사이트 올린 뒤에 돎). 2026-11-15 기준 약 2,000일 남음(2007~2014). 다 채워지면 지워도 된다.
 - .env (집 PC에만): KRX_ID, KRX_PW, FIREBASE_API_KEY, FIREBASE_PROJECT_ID, JOURNAL_EMAIL, JOURNAL_PASSWORD, GITHUB_TOKEN, DRIVE_EXPORT_DIR(DB 백업 폴더, 선택)
-- Claude Code 분석: 집 PC kospi 폴더에서 `Claude_분석.bat` → Claude Code. 안내는 dashboard/kospi_claude.md(collect.setup_claude_code 가 PC 의 CLAUDE.md 로 복사), 대화 메모는 PC 의 notes/ (저장소에 안 올라감). 사이트 연결은 ask_server.py(사이트 주소에서 온 JSON 요청만, localhost 만) — collect.ensure_autostart 가 시작프로그램 kospi_ask.cmd 등록·실행.
+- Claude Code 분석: 집 PC kospi 폴더에서 `Claude_분석.bat` → Claude Code. 안내는 dashboard/kospi_claude.md(collect.setup_claude_code 가 PC 의 CLAUDE.md 로 복사), 대화 메모는 PC 의 notes/ (저장소에 안 올라감). 사이트 연결은 ask_server.py(사이트 주소에서 온 JSON 요청만, localhost 만). **로그인 때 자동으로 켜지 않는다**(2026-12-05 사용자 요청): 사이트에서 [Claude에게 묻기]·보내기를 누를 때 `kospi-ask://` 주소(HKCU\Software\Classes, ask_server.setup_launch 가 등록·시작프로그램 kospi_ask.cmd 는 지움)로 켜지고, 사이트가 5분마다 /ping, 12분 동안 요청이 없고 답하는 중이 아니면 스스로 꺼짐(idle_watch).
 - 리포트 버튼: 집 PC가 `publish_site.setup_actions()` 로 저장소 Secrets 4개와 `state/gh` 토큰을 한 번 넣는다 (토큰에 Actions·Secrets 읽기·쓰기 권한 필요).
 
 ## 고친 뒤 확인 (둘 다 인터넷·로그인 없이 돈다)

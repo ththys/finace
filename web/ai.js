@@ -9,6 +9,18 @@ async function aiPing() {
   try { const r = await fetch(AI_URL + "/ping", { cache: "no-store" }); AI.ok = r.ok ? await r.json() : false; } catch { AI.ok = false; }
   return AI.ok;
 }
+/** 연결 프로그램 켜기: 꺼져 있으면 kospi-ask:// 주소(집 PC 윈도우에 등록됨)로 켜고 최대 20초 기다림. 누를 때(사용자 동작)만 부름 */
+function aiWake() {
+  return AI.waking ||= (async () => {
+    if (!(await aiPing())) {
+      AI.launching = true; aiRender();
+      location.href = "kospi-ask://start";
+      for (let i = 0; i < 20 && !(await aiPing()); i++) await new Promise(r => setTimeout(r, 1000));
+      AI.launching = false;
+    }
+    AI.waking = null; aiRender(); return AI.ok;
+  })();
+}
 function aiContext() {   // 지금 보는 화면을 질문 앞에 붙여 줌 ('이거' 같은 말을 알아듣게)
   const menu = { home: "홈", screen: "스크리너", stock: "종목 차트", watch: "관심", reports: "리포트", sectors: "섹터", flow: "수급·매크로", cal: "일정", journal: "투자일지" }[location.hash.slice(1) || "home"] || location.hash;
   const t = store.get("stock", null), s = t && S.byT?.[t];
@@ -45,7 +57,7 @@ function aiAttDraw() {
 }
 async function aiAsk(text, ctx = aiContext(), imgs = []) {
   if (AI.busy || !text.trim()) return;
-  if (!(await aiPing())) { aiRender(); return; }
+  if (!(await aiWake())) { aiRender(); return; }
   AI.busy = true; const turn = { q: text, imgs: imgs.map(a => a.data), steps: [], answer: "", effort: { low: "낮음", medium: "보통", high: "높음", xhigh: "아주 높음", max: "최대" }[store.get("aieffort", "")] }; AI.msgs.push(turn); AI.stick = true; aiRender();   // 새 질문이 올라갈 때만 맨 아래로
   AI.ctl = new AbortController();
   try {
@@ -129,10 +141,12 @@ function aiRender() {
       : L.map(c => `<div class="aichat${c.id === AI.cid ? " cur" : ""}" data-id="${esc(c.id)}"><div><b>${esc(c.title || "(제목 없음)")}</b><small class="muted"> · ${esc(c.updated || "")} · ${c.n}번</small></div><button data-del="${esc(c.id)}" title="지우기">🗑</button></div>`).join(""));
     return;
   }
-  const off = AI.ok === false ? `<div class="aitool" style="color:var(--ink)"><b>집 PC 의 Claude Code 와 연결이 안 돼요.</b><br>
+  const off = AI.launching ? `<div class="aitool" style="color:var(--ink)"><b>집 PC 의 연결 프로그램을 켜는 중…</b> (2~3초)<br>
+    · 브라우저가 'kospi-ask 열기'를 물으면 허용해 주세요.</div>`
+    : AI.ok === false ? `<div class="aitool" style="color:var(--ink)"><b>집 PC 의 Claude Code 와 연결이 안 돼요.</b> <button type="button" data-wake>켜기</button><br>
     · 이 기능은 <b>집 PC 의 브라우저</b>에서만 돼요 (내 Pro 구독으로 그 PC 의 Claude Code 가 답함).<br>
-    · 집 PC 라면: kospi.bat 을 한 번 돌리면 연결 프로그램이 켜지고, 그다음부터는 컴퓨터 켤 때 저절로 켜져요.<br>
-    · 그래도 안 되면 kospi 폴더의 <code>ask_server.py</code> 를 더블클릭.</div>` : "";
+    · 연결 프로그램은 사이트에서 누를 때 켜지고, 사이트를 닫고 12분쯤 지나면 꺼져요.<br>
+    · [켜기]로도 안 되면 kospi.bat 을 한 번 돌려 주세요 (켜는 주소를 PC 에 등록해요).</div>` : "";
   const keep = box.scrollTop;
   const thumbs = t => t.imgs?.length ? `<div class="aimgs">${t.imgs.map(u => `<img src="${u}" alt="">`).join("")}</div>` : t.images ? `<div class="aitool" style="align-self:flex-end">🖼 이미지 ${t.images}장</div>` : "";
   box.innerHTML = off + AI.msgs.map(t => `${thumbs(t)}<div class="aim me">${esc(t.q)}</div>
@@ -215,7 +229,7 @@ function aiInit() {
       <div id="aiatt" hidden></div>
       <form id="aiform"><span class="aibtns"><button id="aiclip" type="button" title="이미지 붙이기 (Ctrl+V 붙여넣기·끌어다 놓기도 돼요)">📎</button><input id="aifile" type="file" accept="image/*" multiple hidden></span><textarea id="aiq" rows="3" placeholder="무엇이든 물어보세요 · 이미지는 Ctrl+V·끌어다 놓기 (Enter 보내기 · Shift+Enter 줄바꿈 · 답하는 중엔 Enter 대기열, Ctrl+Enter 지금 보내기)"></textarea><span class="aibtns"><button id="aisend" type="submit">보내기</button><button id="ainow" type="button" hidden title="지금 답을 멈추고 이 질문을 바로 보내요 (Ctrl+Enter)">지금 보내기</button></span></form></aside>`);
   const open = on => { $("#aipanel").hidden = !on; $("#aifab").hidden = on; store.set("aiopen", on); aiLayout(); };
-  $("#aifab").onclick = async () => { open(true); await aiPing(); aiRender(); $("#aiq").focus(); };
+  $("#aifab").onclick = async () => { open(true); $("#aiq").focus(); await aiWake(); };
   $("#aiclose").onclick = () => open(false);
   $("#aiclear").onclick = () => { if (!AI.busy) { AI.msgs = []; AI.queue = []; AI.session = null; AI.cid = null; AI.view = "chat"; aiRender(); $("#aiq").focus(); } };
   $("#ailistb").onclick = () => AI.view === "list" ? (AI.view = "chat", aiRender()) : aiShowList();
@@ -223,6 +237,7 @@ function aiInit() {
   $("#aimsgs").onclick = async e => { const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation();
       await fetch(AI_URL + "/chat/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: d.dataset.del }) }).catch(() => {});
       if (AI.cid === d.dataset.del) { AI.cid = null; AI.session = null; AI.msgs = []; } return aiShowList(); }
+    if (e.target.closest("[data-wake]")) { aiWake(); return; }
     const fl = e.target.closest("[data-file]"); if (fl) { e.preventDefault(); aiFile(fl.dataset.file); return; }
     const g = e.target.closest("[data-chartid]"); if (g) { const c = await aiChartData(g.dataset.chartid); if (c) aiBig(c); return; }
     const u = e.target.closest("[data-unq]"); if (u) { AI.queue.splice(+u.dataset.unq, 1); aiRender(); return; }
@@ -250,5 +265,8 @@ function aiInit() {
     const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
     addEventListener("pointermove", move); addEventListener("pointerup", up); };
   addEventListener("resize", () => { const p = $("#aipanel"); if (p && !p.hidden) { const w = store.get("aiw", 460), wide = innerWidth >= 900; p.style.width = wide ? w + "px" : "100vw"; document.body.style.paddingRight = wide ? w + "px" : ""; } });
-  if (store.get("aiopen", false)) { open(true); aiPing().then(aiRender); }
+  if (store.get("aiopen", false)) open(true);
+  aiPing().then(aiRender);   // 켜져 있는지만 (켜기는 누를 때)
+  // 사이트가 열려 있는 동안 5분마다 신호 → 연결 프로그램이 안 꺼짐 (닫으면 12분 뒤 스스로 꺼짐)
+  clearInterval(AI.beat); AI.beat = setInterval(() => { if (AI.ok) aiPing(); }, 5 * 60e3);
 }

@@ -22,7 +22,7 @@ PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)",
          "WebSearch", "WebFetch"]   # 웹 검색·웹페이지 읽기 (공시·제도 확인용, 사용자 요청 2026-12-04)
-VERSION = 13
+VERSION = 14
 CHARTS = os.path.join(HERE, "charts")   # Claude 가 만든 그래프 데이터 (사이트가 그려 줌)
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 UPLOADS = os.path.join(HERE, "uploads")   # 사이트 채팅에 붙인 이미지 (Claude 가 Read 로 봄, 30일 지나면 지움)
@@ -133,6 +133,8 @@ def log(msg):
 
 _LOCK = threading.Lock()
 BUSY = [0]   # 지금 처리 중인 질문 수
+LAST = [time.time()]   # 마지막 요청 시각. 사이트가 열려 있으면 5분마다 /ping 이 옴
+IDLE_EXIT = 12 * 60   # 12분 동안 요청이 없고 답하는 중이 아니면 꺼짐 (사이트를 닫으면 꺼지게, 2026-12-05 사용자 요청)
 RUNNING = {}   # 대화(cid) → 지금 답하는 claude. 같은 대화에 새 질문이 오면 옛 것을 끔 (사이트의 '지금 보내기')
 
 
@@ -184,6 +186,7 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Vary", "Origin")
 
     def do_OPTIONS(self):
+        LAST[0] = time.time()
         self.send_response(204 if self._origin_ok() else 403)
         if self._origin_ok():
             self._cors()
@@ -200,6 +203,7 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        LAST[0] = time.time()
         if not self._origin_ok():
             return self._json(403, {"error": "허용되지 않은 주소"})
         if self.path.startswith("/ping"):
@@ -243,6 +247,7 @@ class H(BaseHTTPRequestHandler):
         self._json(404, {"error": "없음"})
 
     def do_POST(self):
+        LAST[0] = time.time()
         if not self._origin_ok() or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
             return self._json(403, {"error": "허용되지 않은 요청"})
         try:
@@ -377,6 +382,39 @@ class H(BaseHTTPRequestHandler):
                 print("대화 저장 실패:", e)
 
 
+def idle_watch():
+    while True:
+        time.sleep(30)
+        if BUSY[0] == 0 and time.time() - LAST[0] > IDLE_EXIT:
+            log("사이트가 닫힌 지 12분 넘어서 꺼짐 (사이트에서 [Claude에게 묻기]를 누르면 다시 켜짐)")
+            os._exit(0)
+
+
+def setup_launch():
+    """사이트가 kospi-ask:// 주소로 이 프로그램을 켤 수 있게 등록 (내 계정 레지스트리라 관리자 권한 불필요).
+    로그인할 때마다 켜던 시작프로그램(kospi_ask.cmd)은 뺌 — 사이트를 열 때만 켜지게 (2026-12-05 사용자 요청)"""
+    if os.name != "nt":
+        return
+    import winreg
+    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    cmd = f'"{pyw if os.path.exists(pyw) else sys.executable}" "{os.path.join(HERE, "ask_server.py")}" --from-site'
+    try:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\kospi-ask") as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:kospi-ask")
+            winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\kospi-ask\shell\open\command") as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, cmd)
+    except OSError as e:
+        log(f"kospi-ask 주소 등록 실패: {e!r}")
+    st = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "kospi_ask.cmd")
+    if os.path.exists(st):
+        try:
+            os.remove(st)
+            log("시작프로그램에서 뺌 (이제 사이트에서 [Claude에게 묻기]를 누를 때 켜짐)")
+        except OSError as e:
+            log(f"시작프로그램 빼기 실패: {e!r}")
+
+
 def running():
     import urllib.request
     try:
@@ -462,4 +500,9 @@ if __name__ == "__main__":
     threading.Thread(target=self_update, daemon=True).start()
     threading.Thread(target=ensure_pkgs, daemon=True).start()
     threading.Thread(target=clean_uploads, daemon=True).start()
+    threading.Thread(target=idle_watch, daemon=True).start()
+    try:
+        setup_launch()
+    except Exception as e:
+        log(f"setup_launch 실패: {e!r}")
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
