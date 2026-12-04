@@ -1,7 +1,7 @@
 /* ---------------- Claude에게 묻기 → 집 PC 의 Claude Code (내 Pro 구독) ----------------
    집 PC 의 dashboard/ask_server.py(127.0.0.1:8765)가 `claude -p` 를 kospi 폴더에서 실행 → CLAUDE.md·kospi.db·notes/ 를 읽고 답함.
    그 PC 의 브라우저에서만 연결됨. 진행 상황은 줄 단위 JSON(stream-json) 으로 받음 */
-const AI = { msgs: [], queue: [], busy: false, session: null, ok: null, ctl: null, cid: null, view: "chat", list: null };
+const AI = { msgs: [], queue: [], now: null, stick: false, busy: false, session: null, ok: null, ctl: null, cid: null, view: "chat", list: null };
 const newCid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const AI_URL = "http://127.0.0.1:8765";
 const AI_TOOLNAME = { Read: "파일 읽기", Glob: "파일 찾기", Grep: "내용 찾기", Bash: "계산·조회", Write: "메모 쓰기", Edit: "메모 고치기", WebSearch: "웹 검색", WebFetch: "웹페이지 읽기", ToolSearch: "도구 준비" };
@@ -15,15 +15,17 @@ function aiContext() {   // 지금 보는 화면을 질문 앞에 붙여 줌 ('�
   return `[사이트에서 지금 보는 화면: ${menu}${menu === "종목 차트" && s ? ` · ${s.n}(${t})` : ""} · 사이트 데이터 기준일 ${S.meta?.asof}]\n`;
 }
 /** 보내기: 답하는 중이면 대기열에 넣고(그때 보던 화면도 같이 기억), 앞 답이 끝나면 차례로 보냄 */
-function aiSend(text) {
+function aiSend(text, now = false) {
   if (!text.trim()) return;
+  AI.stick = true;   // 내가 보낼 때만 맨 아래로 (답이 갱신될 때는 보던 자리 그대로)
+  if (AI.busy && now) { AI.now = { q: text, ctx: aiContext() }; AI.ctl?.abort(); aiRender(); return; }   // 지금 보내기: 앞 답 멈추고 바로
   if (AI.busy) { AI.queue.push({ q: text, ctx: aiContext() }); aiRender(); return; }
   aiAsk(text);
 }
 async function aiAsk(text, ctx = aiContext()) {
   if (AI.busy || !text.trim()) return;
   if (!(await aiPing())) { aiRender(); return; }
-  AI.busy = true; const turn = { q: text, steps: [], answer: "", effort: { low: "낮음", medium: "보통", high: "높음", xhigh: "아주 높음", max: "최대" }[store.get("aieffort", "")] }; AI.msgs.push(turn); aiRender();
+  AI.busy = true; const turn = { q: text, steps: [], answer: "", effort: { low: "낮음", medium: "보통", high: "높음", xhigh: "아주 높음", max: "최대" }[store.get("aieffort", "")] }; AI.msgs.push(turn); AI.stick = true; aiRender();   // 새 질문이 올라갈 때만 맨 아래로
   AI.ctl = new AbortController();
   try {
     const r = await fetch(AI_URL + "/ask", { method: "POST", headers: { "content-type": "application/json" }, signal: AI.ctl.signal,
@@ -48,7 +50,7 @@ async function aiAsk(text, ctx = aiContext()) {
       ? "⚠ 답을 받는 중에 연결이 끊겼어요. 한 번 더 물어봐 주세요. 계속 그러면 kospi 폴더의 ask_server.log 마지막 줄을 알려 주세요."
       : "⚠ 집 PC 연결 프로그램이 꺼졌거나 다시 켜지는 중이에요 (kospi.bat 이 돌 때 새 버전으로 바뀌어요). 잠시 뒤 다시 물어봐 주세요."); } }
   AI.busy = false; AI.ctl = null; AI.list = null; aiRender();
-  const nx = AI.queue.shift(); if (nx) setTimeout(() => aiAsk(nx.q, nx.ctx));   // 대기열 다음 질문 (멈춤을 눌러도 대기열은 이어서 보냄 — 빼려면 ✕)
+  const nx = AI.now || AI.queue.shift(); AI.now = null; if (nx) setTimeout(() => aiAsk(nx.q, nx.ctx));   // 대기열 다음 질문 (멈춤을 눌러도 대기열은 이어서 보냄 — 빼려면 ✕)
 }
 /* 간단 마크다운: 굵게·목록·표·줄바꿈 */
 function aiMd(t) {
@@ -72,7 +74,7 @@ async function aiShowList() {
 }
 async function aiOpen(id) {
   try { const c = await (await fetch(AI_URL + "/chat?id=" + encodeURIComponent(id))).json();
-    AI.cid = c.id; AI.session = c.session; AI.msgs = (c.turns || []).map(t => ({ ...t, effort: { low: "낮음", medium: "보통", high: "높음", xhigh: "아주 높음", max: "최대" }[t.effort] || t.effort, steps: (t.steps || []).map(x => x.replace(/^(\w+)/, m => AI_TOOLNAME[m] || m)) })); AI.view = "chat"; aiRender(); } catch {}
+    AI.cid = c.id; AI.session = c.session; AI.msgs = (c.turns || []).map(t => ({ ...t, effort: { low: "낮음", medium: "보통", high: "높음", xhigh: "아주 높음", max: "최대" }[t.effort] || t.effort, steps: (t.steps || []).map(x => x.replace(/^(\w+)/, m => AI_TOOLNAME[m] || m)) })); AI.view = "chat"; AI.stick = true; aiRender(); } catch {}
 }
 function aiRender() {
   const box = $("#aimsgs"); if (!box) return;
@@ -91,19 +93,21 @@ function aiRender() {
     · 이 기능은 <b>집 PC 의 브라우저</b>에서만 돼요 (내 Pro 구독으로 그 PC 의 Claude Code 가 답함).<br>
     · 집 PC 라면: kospi.bat 을 한 번 돌리면 연결 프로그램이 켜지고, 그다음부터는 컴퓨터 켤 때 저절로 켜져요.<br>
     · 그래도 안 되면 kospi 폴더의 <code>ask_server.py</code> 를 더블클릭.</div>` : "";
+  const keep = box.scrollTop;
   box.innerHTML = off + AI.msgs.map(t => `<div class="aim me">${esc(t.q)}</div>
     ${t.steps.length ? `<div class="aitool">${t.steps.slice(-6).map(s => "· " + esc(s)).join("<br>")}${t.steps.length > 6 ? `<br>· … 외 ${t.steps.length - 6}개` : ""}</div>` : ""}
     ${t.answer ? `<div class="aim">${aiMd(t.answer).replace(/\[\[chart:([A-Za-z0-9_-]+)\]\]/g, (m, id) => `<div class="aichart" data-chart="${id}"></div>`)}</div>` : ""}${t.model ? `<div class="aitool">모델: ${esc(aiModelName(t.model))}${t.effort ? " · 깊이 " + esc(t.effort) : ""}</div>` : ""}`).join("")
     + (AI.busy ? `<div class="aitool">Claude Code 가 데이터를 보는 중… ${AI.msgs.at(-1)?.wait ? AI.msgs.at(-1).wait + "초 지남" : "(보통 20초~2분)"}</div>` : "")
     + (AI.queue.length ? `<div class="aitool">대기 중 ${AI.queue.length}개 · ${AI.busy ? "앞 답이 끝나면 차례로 보내요" : "집 PC 연결이 되면 다음 질문을 보낼 때 같이 보내요"} (✕ 로 빼기)</div>`
-      + AI.queue.map((x, i) => `<div class="aim me aiwait">${esc(x.q)}<button data-unq="${i}" title="대기열에서 빼기">✕</button></div>`).join("") : "")
+      + AI.queue.map((x, i) => `<div class="aim me aiwait">${esc(x.q)}<button data-nowq="${i}" title="지금 답을 멈추고 이것부터 보내기">지금</button><button data-unq="${i}" title="대기열에서 빼기">✕</button></div>`).join("") : "")
     + (!AI.msgs.length && AI.ok ? `<div class="aitool">집 PC 의 Claude Code 가 kospi.db·사이트 데이터·지난 메모(notes)를 보고 답해요. 지금 보는 화면도 같이 알려 줘요.<br>예) "이 종목 최근 외국인 수급이랑 주가 같이 봐 줘", "이거 기억해: …"</div>` : "");
   aiCharts(box);
-  box.scrollTop = box.scrollHeight;
+  box.scrollTop = AI.stick ? box.scrollHeight : keep; AI.stick = false;
   aiBtn();
 }
-function aiBtn() {   // 답하는 중: 입력이 있으면 '대기열에', 비어 있으면 '멈춤'
-  const b = $("#aisend"); if (b) b.textContent = !AI.busy ? "보내기" : $("#aiq")?.value.trim() ? "대기열에" : "멈춤";
+function aiBtn() {   // 답하는 중: 입력이 있으면 '대기열에' + '지금 보내기', 비어 있으면 '멈춤'
+  const b = $("#aisend"), has = !!$("#aiq")?.value.trim(); if (b) b.textContent = !AI.busy ? "보내기" : has ? "대기열에" : "멈춤";
+  const n = $("#ainow"); if (n) n.hidden = !(AI.busy && has);
 }
 /* Claude 가 집 PC 의 charts/<id>.json 으로 남긴 그래프를 그림. 한 번 그린 건 다시 그리지 않고 옮겨 붙임 */
 AI.chartEls = {};
@@ -167,7 +171,7 @@ function aiInit() {
       <div class="aihead aiopts"><select id="aimodel" aria-label="모델">${[["", "모델: 기본 (Claude Code 설정)"], ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 5.5"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aimodel2", "") ? "selected" : ""}>${l}</option>`).join("")}</select>
         <select id="aieffort" aria-label="생각 깊이" title="생각 깊이 (높을수록 꼼꼼하지만 느리고 사용량이 많아요)">${[["", "깊이: 기본"], ["low", "깊이: 낮음"], ["medium", "깊이: 보통"], ["high", "깊이: 높음"], ["xhigh", "깊이: 아주 높음"], ["max", "깊이: 최대"]].map(([k, l]) => `<option value="${k}" ${k === store.get("aieffort", "") ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div id="aimsgs"></div>
-      <form id="aiform"><textarea id="aiq" rows="3" placeholder="무엇이든 물어보세요 (Enter 보내기, Shift+Enter 줄바꿈 · 답하는 중에 보내면 대기열에)"></textarea><button id="aisend" type="submit">보내기</button></form></aside>`);
+      <form id="aiform"><textarea id="aiq" rows="3" placeholder="무엇이든 물어보세요 (Enter 보내기 · Shift+Enter 줄바꿈 · 답하는 중엔 Enter 대기열, Ctrl+Enter 지금 보내기)"></textarea><span class="aibtns"><button id="aisend" type="submit">보내기</button><button id="ainow" type="button" hidden title="지금 답을 멈추고 이 질문을 바로 보내요 (Ctrl+Enter)">지금 보내기</button></span></form></aside>`);
   const open = on => { $("#aipanel").hidden = !on; $("#aifab").hidden = on; store.set("aiopen", on); aiLayout(); };
   $("#aifab").onclick = async () => { open(true); await aiPing(); aiRender(); $("#aiq").focus(); };
   $("#aiclose").onclick = () => open(false);
@@ -179,13 +183,17 @@ function aiInit() {
       if (AI.cid === d.dataset.del) { AI.cid = null; AI.session = null; AI.msgs = []; } return aiShowList(); }
     const g = e.target.closest("[data-chartid]"); if (g) { const c = await aiChartData(g.dataset.chartid); if (c) aiBig(c); return; }
     const u = e.target.closest("[data-unq]"); if (u) { AI.queue.splice(+u.dataset.unq, 1); aiRender(); return; }
+    const w = e.target.closest("[data-nowq]"); if (w) { const [x] = AI.queue.splice(+w.dataset.nowq, 1); if (x) { AI.now = x; AI.stick = true; AI.busy ? AI.ctl?.abort() : (AI.now = null, aiAsk(x.q, x.ctx)); } aiRender(); return; }
     const c = e.target.closest(".aichat"); if (c && !AI.busy) { AI.queue = []; aiOpen(c.dataset.id); } };
   $("#aimodel").onchange = e => store.set("aimodel2", e.target.value);
   $("#aieffort").onchange = e => store.set("aieffort", e.target.value);
   $("#aiform").onsubmit = e => { e.preventDefault(); const q = $("#aiq").value;
     if (AI.busy && !q.trim()) { AI.ctl?.abort(); return; }   // 빈 칸에서 누르면 지금 답 멈춤
     $("#aiq").value = ""; AI.view = "chat"; aiSend(q); aiBtn(); };
-  $("#aiq").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if ($("#aiq").value.trim()) $("#aiform").requestSubmit(); } };
+  const sendNow = () => { const q = $("#aiq").value; if (!q.trim()) return; $("#aiq").value = ""; AI.view = "chat"; aiSend(q, true); aiBtn(); };
+  $("#ainow").onclick = sendNow;
+  $("#aiq").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault();
+    if (!$("#aiq").value.trim()) return; if (e.ctrlKey || e.metaKey) sendNow(); else $("#aiform").requestSubmit(); } };
   $("#aiq").oninput = aiBtn;
   // 너비 조절
   $("#aigrip").onpointerdown = e => { e.preventDefault(); const move = ev => { store.set("aiw", Math.round(Math.min(innerWidth * 0.7, Math.max(320, innerWidth - ev.clientX)))); aiLayout(); };

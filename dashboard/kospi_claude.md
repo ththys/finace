@@ -61,6 +61,13 @@ id 는 영문·숫자·-·_ 만 (예: `cash-rule-2026-12-02`). 형식:
 - 수익 곡선은 시작=100 으로 맞추고, MDD 곡선은 별도 그래프(%, 0 이하)로. 한 그래프에 계열은 8개 이하.
 - 날짜가 아닌 비교(예: 현금 비중별 나쁜 경우)는 표로 답한다.
 
+## PDF (리포트·공시 원문)
+- `pypdf`·`pdfplumber` 가 설치돼 있다 (표는 pdfplumber 가 낫다). 파이썬 기본 기능으로 PDF 를 직접 풀지 않는다.
+- 인터넷 PDF 는 python 으로 `tmp/` 폴더에 받아서 읽는다:
+  `python -c "import urllib.request as u,os; os.makedirs('tmp',exist_ok=True); u.urlretrieve(URL,'tmp/a.pdf')"` →
+  `python -c "import pdfplumber; p=pdfplumber.open('tmp/a.pdf'); print('\n'.join((x.extract_text() or '') for x in p.pages[:10]))"`.
+- 글자가 안 나오는 스캔 PDF 는 Read 도구로 쪽을 지정해 읽는다 (`pages: "1-5"`).
+
 ## 그 밖에 읽을 수 있는 것
 - `site_data/` — 사이트에 올리는 JSON (home.json 시장 요약·섹터, stocks.json, flow·etf·macro·gex.json). 화면과 같은 숫자를 보고 싶을 때.
 - 관심종목·리포트(목표가)는 Firebase 에 있다: `python -c "import cloud; cloud.load_env(); print(cloud.watchlist())"`,
@@ -70,5 +77,5 @@ id 는 영문·숫자·-·_ 만 (예: `cash-rule-2026-12-02`). 형식:
 ## 하지 말 것
 - `.env` 내용(아이디·비밀번호·토큰)을 출력하거나 notes 에 옮기지 않는다.
 - 웹 검색(WebSearch)·웹페이지 읽기(WebFetch)를 쓸 수 있다. 공시·제도·뉴스처럼 이 폴더 데이터에 없는 것을 확인할 때 쓰고, 답에 출처(사이트·날짜)를 붙인다. 검색어에 개인 정보(이름·계좌·보유 수량 등)는 넣지 않는다.
-- kospi.db·*.py·*.bat 을 고치거나 지우지 않는다 (코드는 저장소에서만 고친다). 쓰는 건 notes/ 와 charts/ 뿐.
+- kospi.db·*.py·*.bat 을 고치거나 지우지 않는다 (코드는 저장소에서만 고친다). 쓰는 건 notes/ 와 charts/, 받은 파일용 tmp/ 뿐.
 - 업데이트 창이 돌고 있으면 DB 가 잠시 잠길 수 있다 — 잠시 뒤 다시 읽는다.

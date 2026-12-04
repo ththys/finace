@@ -313,6 +313,8 @@ nav.menu .navgrp{font-size:10px;font-weight:700;color:var(--faint);letter-spacin
 .aim table{font-size:12.5px}
 .aitool{font-size:12px;color:var(--faint)}
 .aim.me.aiwait{opacity:.55;border:1px dashed var(--rule);display:flex;gap:6px;align-items:flex-start}
+.aibtns{display:flex;flex-direction:column;gap:4px}
+#ainow{font-size:12px}
 .aiwait button{border:0;background:none;color:var(--faint);cursor:pointer;padding:0 2px;font-size:12px}
 .aichat{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px;border:1px solid var(--rule);border-radius:8px;cursor:pointer}
 .aichat:hover,.aichat.cur{border-color:var(--accent)}
