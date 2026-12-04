@@ -22,7 +22,7 @@ PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)",
          "WebSearch", "WebFetch"]   # 웹 검색·웹페이지 읽기 (공시·제도 확인용, 사용자 요청 2026-12-04)
-VERSION = 12
+VERSION = 13
 CHARTS = os.path.join(HERE, "charts")   # Claude 가 만든 그래프 데이터 (사이트가 그려 줌)
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 UPLOADS = os.path.join(HERE, "uploads")   # 사이트 채팅에 붙인 이미지 (Claude 가 Read 로 봄, 30일 지나면 지움)
@@ -70,6 +70,28 @@ def save_images(imgs, cid):
             f.write(raw)
         out.append("uploads/" + name)
     return out
+
+
+FILE_ROOTS = ("notes", "uploads", "charts", "tmp")   # 사이트에서 열어 볼 수 있는 폴더 (답에 나온 경로를 누르면 /file 로)
+TEXT_EXT = (".md", ".txt", ".csv", ".json")
+
+
+def read_file(rel):
+    """답에 나온 파일 경로 → (종류, 내용). 위 폴더 안의 글·이미지 파일만, 그 밖은 None"""
+    rel = str(rel).replace("\\", "/").lstrip("/")
+    if rel.split("/")[0] not in FILE_ROOTS:
+        return None
+    root = os.path.realpath(os.path.join(HERE, rel.split("/")[0]))
+    f = os.path.realpath(os.path.join(HERE, rel))
+    if not f.startswith(root + os.sep) or not os.path.isfile(f):
+        return None
+    ext = os.path.splitext(f)[1].lower()
+    if ext in TEXT_EXT and os.path.getsize(f) <= 3 * 1024 * 1024:
+        return "text", open(f, encoding="utf-8", errors="replace").read()
+    img = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}.get(ext)
+    if img and os.path.getsize(f) <= 20 * 1024 * 1024:
+        return img, open(f, "rb").read()
+    return None
 
 
 def clean_uploads(days=30):
@@ -200,6 +222,20 @@ class H(BaseHTTPRequestHandler):
                 return self._json(200, json.load(open(os.path.join(CHARTS, m.group(1) + ".json"), encoding="utf-8")))
             except Exception:
                 return self._json(404, {"error": "그래프 없음"})
+        if self.path.startswith("/file?"):   # 답에 나온 파일 열어 보기 (notes·uploads·charts·tmp 안만)
+            from urllib.parse import parse_qs, urlparse
+            r = read_file((parse_qs(urlparse(self.path).query).get("path") or [""])[0])
+            if not r:
+                return self._json(404, {"error": "열 수 없는 파일이에요 (notes·uploads·charts·tmp 폴더 안의 글·이미지만)"})
+            if r[0] == "text":
+                return self._json(200, {"text": r[1]})
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", r[0])
+            self.send_header("Content-Length", str(len(r[1])))
+            self.end_headers()
+            self.wfile.write(r[1])
+            return
         m = re.match(r"^/chat\?id=([A-Za-z0-9_-]+)$", self.path)
         if m:
             c = chat_load(m.group(1))

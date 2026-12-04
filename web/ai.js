@@ -73,10 +73,29 @@ async function aiAsk(text, ctx = aiContext(), imgs = []) {
   AI.busy = false; AI.ctl = null; AI.list = null; aiRender();
   const nx = AI.now || AI.queue.shift(); AI.now = null; if (nx) setTimeout(() => aiAsk(nx.q, nx.ctx, nx.imgs || []));   // 대기열 다음 질문 (멈춤을 눌러도 대기열은 이어서 보냄 — 빼려면 ✕)
 }
+/* 답에 나온 파일 경로(notes/…md, uploads/…png 등)를 누르면 열리게 (Windows 의 \ 경로도) */
+const aiLinkFiles = s => s.replace(/((?:notes|uploads|charts|tmp)[\\/][^\s<>"'`|,()\[\]]*?\.(?:md|txt|csv|json|png|jpe?g|webp|gif))(?![\w.])/gi,
+  (m, f) => `<a href="#" class="aifile" data-file="${f.replace(/\\/g, "/")}">${f}</a>`);
 /* 간단 마크다운: 굵게·목록·표·줄바꿈 */
+async function aiFile(path) {
+  document.getElementById("aifilev")?.remove();
+  document.body.insertAdjacentHTML("beforeend", `<div id="aifilev" class="aibigv"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>${esc(path)}</b><button id="aifilex">✕ 닫기</button></div><div id="aifileb" class="aifileb"><p class="loading">불러오는 중…</p></div></div></div>`);
+  const v = $("#aifilev"), close = () => { const im = v.querySelector("img"); if (im) URL.revokeObjectURL(im.src); v.remove(); };
+  $("#aifilex").onclick = close; v.onclick = e => { if (e.target === v) close(); };
+  const body = $("#aifileb");
+  body.onclick = e => { const fl = e.target.closest("[data-file]"); if (fl) { e.preventDefault(); aiFile(fl.dataset.file); } };   // 메모 안의 다른 파일 경로도
+  try {
+    const r = await fetch(AI_URL + "/file?path=" + encodeURIComponent(path), { cache: "no-store" });
+    if (r.status === 404 && !(AI.ok?.version >= 13)) throw new Error("집 PC 연결 프로그램이 옛 버전이에요 (30분 안에 저절로 새 버전으로 바뀌어요)");
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "HTTP " + r.status);
+    if ((r.headers.get("content-type") || "").startsWith("image/")) { body.innerHTML = `<img src="${URL.createObjectURL(await r.blob())}" alt="" style="max-width:100%">`; return; }
+    const { text } = await r.json();
+    body.innerHTML = /\.md$/i.test(path) ? `<div class="aim">${aiMd(text)}</div>` : `<pre>${esc(text)}</pre>`;
+  } catch (e) { body.innerHTML = `<div class="empty small">${esc(e.message || "열 수 없어요")}</div>`; }
+}
 function aiMd(t) {
   const lines = esc(t).split("\n"), out = []; let tbl = null;
-  const inline = s => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const inline = s => aiLinkFiles(s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>"));
   for (const ln of lines) {
     if (/^\s*\|.*\|\s*$/.test(ln)) { if (/^\s*\|[\s:|-]+\|\s*$/.test(ln)) continue; (tbl ||= []).push(ln.trim().slice(1, -1).split("|").map(c => inline(c.trim()))); continue; }
     if (tbl) { out.push(`<div class="tablewrap"><table>${tbl.map((r, i) => `<tr>${r.map(c => i ? `<td>${c}</td>` : `<th>${c}</th>`).join("")}</tr>`).join("")}</table></div>`); tbl = null; }
@@ -204,6 +223,7 @@ function aiInit() {
   $("#aimsgs").onclick = async e => { const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation();
       await fetch(AI_URL + "/chat/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: d.dataset.del }) }).catch(() => {});
       if (AI.cid === d.dataset.del) { AI.cid = null; AI.session = null; AI.msgs = []; } return aiShowList(); }
+    const fl = e.target.closest("[data-file]"); if (fl) { e.preventDefault(); aiFile(fl.dataset.file); return; }
     const g = e.target.closest("[data-chartid]"); if (g) { const c = await aiChartData(g.dataset.chartid); if (c) aiBig(c); return; }
     const u = e.target.closest("[data-unq]"); if (u) { AI.queue.splice(+u.dataset.unq, 1); aiRender(); return; }
     const w = e.target.closest("[data-nowq]"); if (w) { const [x] = AI.queue.splice(+w.dataset.nowq, 1); if (x) { AI.now = x; AI.stick = true; AI.busy ? AI.ctl?.abort() : (AI.now = null, aiAsk(x.q, x.ctx, x.imgs || [])); } aiRender(); return; }
