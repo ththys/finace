@@ -6,6 +6,7 @@ python ask_server.py        # 보통은 컴퓨터 켤 때 자동으로 창 없�
 - 질문마다 `claude -p` 를 이 폴더에서 실행하고 진행 상황을 한 줄씩(JSON) 돌려줌. 같은 대화는 --resume 으로 이어감.
 - Claude 가 쓸 수 있는 도구: 읽기·찾기·python 실행·notes/ 에 메모 쓰기 (CLAUDE.md 의 규칙대로).
 """
+import base64
 import json
 import os
 import re
@@ -21,9 +22,11 @@ PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
 TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)",
          "WebSearch", "WebFetch"]   # 웹 검색·웹페이지 읽기 (공시·제도 확인용, 사용자 요청 2026-12-04)
-VERSION = 11
+VERSION = 12
 CHARTS = os.path.join(HERE, "charts")   # Claude 가 만든 그래프 데이터 (사이트가 그려 줌)
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
+UPLOADS = os.path.join(HERE, "uploads")   # 사이트 채팅에 붙인 이미지 (Claude 가 Read 로 봄, 30일 지나면 지움)
+IMG_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
@@ -48,6 +51,35 @@ def conda_env():
     if os.path.isdir(os.path.join(base, "conda-meta")):
         env["CONDA_PREFIX"] = base
     return env
+
+
+def save_images(imgs, cid):
+    """사이트가 보낸 이미지(data URL)를 uploads/ 에 저장 → Claude 에게 줄 상대 경로 목록. 최대 6장, 한 장 15MB"""
+    out = []
+    os.makedirs(UPLOADS, exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    for i, im in enumerate((imgs or [])[:6]):
+        m = re.match(r"data:(image/[a-z]+);base64,(.+)$", str(im.get("data", "") if isinstance(im, dict) else im), re.S)
+        if not m or m.group(1) not in IMG_EXT:
+            continue
+        raw = base64.b64decode(m.group(2))
+        if len(raw) > 15 * 1024 * 1024:
+            continue
+        name = f"{stamp}_{re.sub(r'[^A-Za-z0-9]', '', str(cid or 'x'))[:12]}_{i + 1}.{IMG_EXT[m.group(1)]}"
+        with open(os.path.join(UPLOADS, name), "wb") as f:
+            f.write(raw)
+        out.append("uploads/" + name)
+    return out
+
+
+def clean_uploads(days=30):
+    try:
+        for n in os.listdir(UPLOADS):
+            f = os.path.join(UPLOADS, n)
+            if time.time() - os.path.getmtime(f) > days * 86400:
+                os.remove(f)
+    except OSError:
+        pass
 
 
 def ensure_pkgs():
@@ -194,7 +226,15 @@ class H(BaseHTTPRequestHandler):
             return self._json(404, {"error": "없음"})
         q, sid, model, effort = str(req.get("q", "")).strip(), req.get("session"), req.get("model"), req.get("effort")
         cid, shown_q = req.get("cid"), str(req.get("shown") or req.get("q", "")).strip()
-        turn = {"q": shown_q, "at": time.strftime("%Y-%m-%d %H:%M"), "steps": [], "answer": "", "model": None, "effort": effort}
+        try:
+            files = save_images(req.get("images"), cid)
+        except Exception as e:
+            files = []
+            log(f"이미지 저장 실패: {e!r}")
+        if files:   # Claude 는 Read 도구로 이미지를 봄
+            q += "\n\n[사용자가 붙인 이미지 " + str(len(files)) + "장 — Read 도구로 열어 보고 답하세요: " + ", ".join(files) + "]"
+            log(f"이미지 {len(files)}장 받음")
+        turn = {"q": shown_q, "at": time.strftime("%Y-%m-%d %H:%M"), "steps": [], "answer": "", "model": None, "effort": effort, "images": len(files)}
         exe = claude_cmd()
         if not q:
             return self._json(400, {"error": "질문이 비었어요"})
@@ -385,4 +425,5 @@ if __name__ == "__main__":
     print(f"사이트 ↔ Claude Code 연결 대기 중: http://127.0.0.1:{PORT} (이 창을 닫으면 꺼져요)")
     threading.Thread(target=self_update, daemon=True).start()
     threading.Thread(target=ensure_pkgs, daemon=True).start()
+    threading.Thread(target=clean_uploads, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
