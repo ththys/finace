@@ -68,6 +68,9 @@ id 는 영문·숫자·-·_ 만 (예: `cash-rule-2026-12-02`). 형식:
   `python -c "import pdfplumber; p=pdfplumber.open('tmp/a.pdf'); print('\n'.join((x.extract_text() or '') for x in p.pages[:10]))"`.
 - 글자가 안 나오는 스캔 PDF 는 Read 도구로 쪽을 지정해 읽는다 (`pages: "1-5"`).
 
+## 이미지
+- 사용자가 사이트 채팅에 붙인 이미지는 `uploads/` 에 저장되고, 질문 끝에 `[사용자가 붙인 이미지 … uploads/파일]` 로 알려 준다. Read 도구로 열어 보고 답한다 (차트 캡처·증권사 화면·표 등).
+
 ## 그 밖에 읽을 수 있는 것
 - `site_data/` — 사이트에 올리는 JSON (home.json 시장 요약·섹터, stocks.json, flow·etf·macro·gex.json). 화면과 같은 숫자를 보고 싶을 때.
 - 관심종목·리포트(목표가)는 Firebase 에 있다: `python -c "import cloud; cloud.load_env(); print(cloud.watchlist())"`,
