@@ -17,6 +17,7 @@ function viewHome(app) {
         <div style="display:flex;justify-content:space-between;align-items:end;gap:8px;flex-wrap:wrap">
           <div><div class="kicker">지수 추세</div><h2>코스피·코스닥 지수와 추세 밴드</h2></div>
           <span style="display:flex;gap:6px;flex-wrap:wrap"><span class="tabs" id="ixm">${[["IDX_KOSPI", "코스피"], ["IDX_KOSDAQ", "코스닥"]].map(([k, l]) => `<button data-k="${k}" class="${k === store.get("ixm", "IDX_KOSPI") ? "on" : ""}">${l}</button>`).join("")}</span>
+          <span class="tabs" id="ixw" title="동일가중 = 종목마다 같은 금액 (기간 바의 선택과 같이 바뀜)">${[["cap", "시총가중"], ["eq", "동일가중"]].map(([k, l]) => `<button data-k="${k}" class="${k === store.get("wmode", "cap") ? "on" : ""}">${l}</button>`).join("")}</span>
           <span class="tabs" id="ixr">${[[1, "1년"], [3, "3년"], [5, "5년"], [10, "10년"], [60, "전체"]].map(([k, l]) => `<button data-k="${k}" class="${k === store.get("ixr", 3) ? "on" : ""}">${l}</button>`).join("")}</span></span></div>
         <div id="idxbox"><p class="loading">불러오는 중…</p></div>
       </section>
@@ -108,6 +109,7 @@ function viewHome(app) {
   // 지수 추세
   tabsBind("#ixm", k => { store.set("ixm", k); drawIndex(); });
   tabsBind("#ixr", k => { store.set("ixr", +k); drawIndex(); });
+  tabsBind("#ixw", k => { store.set("wmode", k); S.repaintTape?.(); drawIndex(); });
   drawIndex();
   // 시장 체력
   drawEvents();
@@ -121,13 +123,17 @@ function viewHome(app) {
 }
 
 async function drawIndex() {
-  const M = await loadX("macro"), key = store.get("ixm", "IDX_KOSPI"), ser = M?.[key];
-  const el = $("#idxbox"); if (!el) return;   // 기다리는 사이 화면이 바뀌었을 수 있어 받은 뒤에 찾음
+  const key = store.get("ixm", "IDX_KOSPI"), eq = isEq(), from = isoMinus(S.meta.asof, Math.round(365.25 * store.get("ixr", 3)));
+  const tok = S.ixTok = {}, box0 = $("#idxbox");
+  if (eq && box0) { destroyIn(box0); box0.innerHTML = `<p class="loading">동일가중 지수 계산 중… (기간이 길면 자료를 더 받아요)</p>`; }
+  // 시총가중 = 거래소 공식 지수(macro), 동일가중 = 지금 상장된 종목으로 화면에서 계산 (시작일에 같은 금액 산 경우, 시작 = 100)
+  const ser = eq ? await eqIndex(key === "IDX_KOSPI" ? "KOSPI" : "KOSDAQ", from).catch(() => null) : (await loadX("macro"))?.[key];
+  const el = $("#idxbox"); if (!el || tok !== S.ixTok) return;   // 기다리는 사이 화면이 바뀌었거나 다시 그리기가 시작됐으면 그만
   destroyIn(el);
-  if (!ser) { el.innerHTML = `<div class="empty small">지수 데이터는 집 PC의 다음 업데이트(kospi.bat) 때부터 나와요.</div>`; return; }
-  const from = isoMinus(S.meta.asof, Math.round(365.25 * store.get("ixr", 3))), i0 = Math.max(0, ser.d.findIndex(d => d >= from));
-  const d = ser.d.slice(i0), v = ser.v.slice(i0), nm = key === "IDX_KOSPI" ? "코스피" : "코스닥";
-  el.innerHTML = `<div id="ixbc"></div><div class="chart"><div id="ixc"></div></div>`;
+  if (!ser) { el.innerHTML = `<div class="empty small">${eq ? "동일가중 지수를 만들 자료가 부족해요." : "지수 데이터는 집 PC의 다음 업데이트(kospi.bat) 때부터 나와요."}</div>`; return; }
+  const i0 = Math.max(0, ser.d.findIndex(d => d >= from));
+  const d = ser.d.slice(i0), v = ser.v.slice(i0), nm = (key === "IDX_KOSPI" ? "코스피" : "코스닥") + (eq ? " 동일가중" : "");
+  el.innerHTML = `<div id="ixbc"></div><div class="chart"><div id="ixc"></div></div>${eq ? `<p class="small muted">${d[0]}에 거래되던 ${fmtNum(ser.n)}종목을 같은 금액씩 사서 들고 있은 경우 (시작 = 100). 지금 상장된 종목만 자료에 있어서 그 사이 상장폐지된 종목은 빠져 있어요.</p>` : ""}`;
   const bc = bandControls("band_idx", d[0], () => drawIndex()); $("#ixbc", el).replaceChildren(bc.box);
   const B = bc.get(); let bs = { series: [] }, bands = null;
   if (B.on) { const fit = fitBand(ser.d, ser.v, B.from, B.to);
