@@ -19,8 +19,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
 ALLOWED = ("https://ththys.github.io", "http://localhost", "http://127.0.0.1")
-TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)"]
-VERSION = 9
+TOOLS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash(python:*)", "Bash(python -c:*)", "Bash(sqlite3:*)",
+         "WebSearch", "WebFetch"]   # 웹 검색·웹페이지 읽기 (공시·제도 확인용, 사용자 요청 2026-12-04)
+VERSION = 10
 CHARTS = os.path.join(HERE, "charts")   # Claude 가 만든 그래프 데이터 (사이트가 그려 줌)
 CHATS = os.path.join(HERE, "chats")   # 대화 기록 (이 PC 에만, 대화 하나 = json 하나)
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}

@@ -4,7 +4,7 @@
 const AI = { msgs: [], queue: [], busy: false, session: null, ok: null, ctl: null, cid: null, view: "chat", list: null };
 const newCid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const AI_URL = "http://127.0.0.1:8765";
-const AI_TOOLNAME = { Read: "파일 읽기", Glob: "파일 찾기", Grep: "내용 찾기", Bash: "계산·조회", Write: "메모 쓰기", Edit: "메모 고치기" };
+const AI_TOOLNAME = { Read: "파일 읽기", Glob: "파일 찾기", Grep: "내용 찾기", Bash: "계산·조회", Write: "메모 쓰기", Edit: "메모 고치기", WebSearch: "웹 검색", WebFetch: "웹페이지 읽기", ToolSearch: "도구 준비" };
 async function aiPing() {
   try { const r = await fetch(AI_URL + "/ping", { cache: "no-store" }); AI.ok = r.ok ? await r.json() : false; } catch { AI.ok = false; }
   return AI.ok;
@@ -37,7 +37,7 @@ async function aiAsk(text, ctx = aiContext()) {
         if (ev.session_id) AI.session = ev.session_id;
         if (ev.type === "system" && ev.model) turn.model = ev.model;
         if (ev.type === "assistant") for (const b of ev.message?.content || []) {
-          if (b.type === "tool_use") turn.steps.push((AI_TOOLNAME[b.name] || b.name) + (b.input?.file_path ? " – " + b.input.file_path.split(/[\\/]/).pop() : b.input?.command ? " – " + String(b.input.command).slice(0, 60) : ""));
+          if (b.type === "tool_use") turn.steps.push((AI_TOOLNAME[b.name] || b.name) + (b.input?.file_path ? " – " + b.input.file_path.split(/[\\/]/).pop() : b.input?.command ? " – " + String(b.input.command).slice(0, 60) : b.input?.query ? " – " + String(b.input.query).slice(0, 60) : b.input?.url ? " – " + String(b.input.url).slice(0, 80) : ""));
           if (b.type === "text" && b.text.trim()) turn.answer = b.text; }
         if (ev.type === "result") { if (ev.result) turn.answer = ev.result; if (ev.is_error) turn.answer = "⚠ " + (ev.result || "오류"); turn.cost = ev.total_cost_usd; }
         if (ev.type === "log" && /error|오류|login|로그인/i.test(ev.text)) turn.steps.push("⚠ " + ev.text.slice(0, 160));
