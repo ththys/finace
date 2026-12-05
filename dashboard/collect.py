@@ -522,7 +522,7 @@ def ensure_autostart():
         # 진행 상황이 창에 보이게 (kospi_update.bat 은 출력이 update.log 로만 가서 창이 비어 보였음)
         auto = os.path.join(HERE, "kospi_auto.cmd")
         body = (f'@echo off\r\ntitle kospi 자동 업데이트 (끝나면 저절로 닫혀요)\r\ncd /d "{HERE}"\r\nset PYTHONUTF8=1\r\n'
-                f'"{sys.executable}" -u updater.py\r\n"{sys.executable}" -u collect.py\r\n')
+                f'"{sys.executable}" -u updater.py\r\n"{sys.executable}" -u collect.py\r\nexit\r\n')   # exit: start 로 연 창은 안 닫혀서 (2026-12-05)
         f = os.path.join(startup, "kospi_update.cmd")
         start = f'@echo off\r\ntimeout /t 90 /nobreak >nul\r\nstart "kospi" /min "{auto}"\r\n'
         for path, text in ((auto, body), (f, start)):
