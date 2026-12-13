@@ -10,6 +10,7 @@
   kospi.bat / kospi_update.bat                          index.html      로더. web/* 를 매번 no-cache 로 받아 실행 (빌드 없음)
     updater.py   저장소의 dashboard/*.py 로 자기 갱신     web/*.js, style.css   화면 (아래 표)
     collect.py   KRX(pykrx) → kospi.db                  journal/index.html    투자일지 (iframe 으로 #journal 에)
+  study/index.html      공부 노트 (iframe 으로 #study 에, 투자일지와 같은 방식)
       reports.run()      네이버 리포트 → Firebase         data/**               PC가 올리는 공개 데이터 (손으로 고치지 않음)
       flows.update_all() 수급·파생·매크로 → kospi.db      dashboard/            집 PC 코드
       publish_site.main() build_site → data/** 커밋      .github/workflows/reports.yml   리포트 받기 (PC 없이: 사이트 버튼·평일 5번)
@@ -37,6 +38,12 @@ Firebase (Auth + Firestore) = 개인 데이터만: 로그인(구글), 관심종�
 - localStorage 키는 `kd_` 로 시작 (store.get/set). 사용자 설정을 지우지 않게 키 이름을 바꾸지 않는다.
 - index.html 은 고칠 일이 거의 없다. 브라우저가 10분쯤 기억하므로 화면 틀·메뉴처럼 바뀔 수 있는 것은 main.js 에 둔다.
 
+## 공부 노트 (study/index.html)
+
+- 투자일지 파일을 바탕으로 만든 별도 게시판(종목·가격 기능 없음). 분야(category) + 상위 글(parent)로 트리, 태그·검색.
+- 마크다운 확장(디자인 위키 기능 일부): `==형광펜==`, `[[다른 글 제목]]`, `> [!핵심]/[!메모]/[!주의]` 정보 패널, `::: 제목` … `:::` 접기, ```` ```mermaid ```` 플로우차트(mermaid 11.4.1 CDN), `##` 제목 3개 이상이면 목차. 글쓰기 칸 위 단추로도 넣음.
+- 삭제하면 하위 글은 지운 글의 상위로 올라감. main.js 의 viewStudy 는 투자일지와 같은 iframe id(jf)를 써서 테마·높이 알림을 같이 씀(메시지 type: study / study-top).
+
 ## 데이터 (data/, build_site.py · flowsite.py 가 만듦)
 
 - `meta.json` {asof, first, chunks, vchunks, ochunks, obuckets, extra, built} — 화면은 이것부터 읽고 나머지 주소에 `?v=built` 를 붙인다.
@@ -48,6 +55,7 @@ Firebase (Auth + Firestore) = 개인 데이터만: 로그인(구글), 관심종�
 ## Firestore (규칙: 허용된 계정만 읽고 씀 — 규칙은 Firebase 콘솔에 있음)
 
 `watchlist/{종목}` {name, market, favorite, track_reports, group, added} · `journal`, `journal_images` (투자일지) ·
+`study` {title, category, parent, tags, body, cover, createdAt, updatedAt}, `study_images` (공부 노트) ·
 `state/reports` {json 문자열: [{nid,date,t,broker,title,op,tp,pdf}], n, updated} · `state/report_job` {state, at, new, n, msg} ·
 `state/sf_{종목}` {json} 종목 수급 · `state/drawings` {json} 차트에 그린 선 · `state/gh` {token} 사이트 버튼이 Actions 를 부를 때 쓰는 GitHub 토큰
 
