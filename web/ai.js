@@ -4,6 +4,7 @@
 const AI = { msgs: [], queue: [], now: null, att: [], stick: false, busy: false, session: null, ok: null, ctl: null, cid: null, view: "chat", list: null };
 const newCid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const AI_URL = "http://127.0.0.1:8765";
+const aiOn = () => document.body.classList.contains("signed");   // 로그인했을 때만 씀 (core.js renderUser 가 붙임)
 const AI_TOOLNAME = { Read: "파일 읽기", Glob: "파일 찾기", Grep: "내용 찾기", Bash: "계산·조회", Write: "메모 쓰기", Edit: "메모 고치기", WebSearch: "웹 검색", WebFetch: "웹페이지 읽기", ToolSearch: "도구 준비" };
 async function aiPing() {
   try { const r = await fetch(AI_URL + "/ping", { cache: "no-store" }); AI.ok = r.ok ? await r.json() : false; } catch { AI.ok = false; }
@@ -212,7 +213,7 @@ async function aiShowCharts() {
     : L.map(c => `<div class="aichat" data-chartid="${esc(c.id)}"><div><b>${esc(c.title || c.id)}</b><small class="muted"> · ${esc(c.at)}</small></div></div>`).join(""));
 }
 function aiLayout() {   // 사이드바가 열리면 본문을 그만큼 왼쪽으로 (가리지 않게). 좁은 화면은 전체 덮기
-  const p = $("#aipanel"), open = p && !p.hidden, w = store.get("aiw", 460), wide = innerWidth >= 900;
+  const p = $("#aipanel"), open = p && !p.hidden && aiOn(), w = store.get("aiw", 460), wide = innerWidth >= 900;
   if (p) p.style.width = wide ? w + "px" : "100vw";
   document.body.style.paddingRight = open && wide ? w + "px" : "";
   requestAnimationFrame(() => dispatchEvent(new Event("resize")));
@@ -264,9 +265,9 @@ function aiInit() {
   $("#aigrip").onpointerdown = e => { e.preventDefault(); const move = ev => { store.set("aiw", Math.round(Math.min(innerWidth * 0.7, Math.max(320, innerWidth - ev.clientX)))); aiLayout(); };
     const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
     addEventListener("pointermove", move); addEventListener("pointerup", up); };
-  addEventListener("resize", () => { const p = $("#aipanel"); if (p && !p.hidden) { const w = store.get("aiw", 460), wide = innerWidth >= 900; p.style.width = wide ? w + "px" : "100vw"; document.body.style.paddingRight = wide ? w + "px" : ""; } });
+  addEventListener("resize", () => { const p = $("#aipanel"); if (p && !p.hidden && aiOn()) { const w = store.get("aiw", 460), wide = innerWidth >= 900; p.style.width = wide ? w + "px" : "100vw"; document.body.style.paddingRight = wide ? w + "px" : ""; } });
   if (store.get("aiopen", false)) open(true);
-  aiPing().then(aiRender);   // 켜져 있는지만 (켜기는 누를 때)
+  if (aiOn()) aiPing().then(aiRender);   // 켜져 있는지만 (켜기는 누를 때). 로그인 전이면 로그인할 때 renderUser 가 부름
   // 사이트가 열려 있는 동안 5분마다 신호 → 연결 프로그램이 안 꺼짐 (닫으면 12분 뒤 스스로 꺼짐)
-  clearInterval(AI.beat); AI.beat = setInterval(() => { if (AI.ok) aiPing(); }, 5 * 60e3);
+  clearInterval(AI.beat); AI.beat = setInterval(() => { if (AI.ok && aiOn()) aiPing(); }, 5 * 60e3);
 }
