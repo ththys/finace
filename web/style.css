@@ -300,6 +300,7 @@ nav.menu .navgrp{font-size:10px;font-weight:700;color:var(--faint);letter-spacin
 #aipanel{position:fixed;top:0;right:0;bottom:0;z-index:51;background:var(--card);color:var(--ink);border-left:1px solid var(--rule);display:flex;flex-direction:column;
   padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
 #aipanel[hidden]{display:none}
+body:not(.signed) #aifab,body:not(.signed) #aipanel{display:none!important}  /* 로그인 안 하면 Claude에게 묻기 숨김 */
 #aigrip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:2}
 #aigrip:hover{background:color-mix(in srgb,var(--accent) 30%,transparent)}
 .aihead{display:flex;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--rule)}

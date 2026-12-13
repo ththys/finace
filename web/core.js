@@ -67,6 +67,10 @@ function fbInit() {
 window.fbLogin = () => FB.A && FB.A.signInWithPopup(FB.auth, new FB.A.GoogleAuthProvider()).catch(e => alert("로그인 실패: " + e.message));
 window.fbLogout = () => FB.A && FB.A.signOut(FB.auth);
 function renderUser() {
+  // Claude에게 묻기는 로그인했을 때만 (body.signed 가 없으면 버튼·창을 숨기고 집 PC 신호도 안 보냄)
+  document.body.classList.toggle("signed", !!FB.user);
+  if (typeof aiLayout === "function") aiLayout();
+  if (FB.user && typeof AI === "object" && AI.ok == null && typeof aiPing === "function") aiPing().then(aiRender);
   const el = $("#user"); if (!el) return;
   if (!FB.enabled) { el.innerHTML = ""; return; }
   el.innerHTML = FB.user ? `<span class="small muted">로그인됨</span> <button class="link" onclick="fbLogout()">로그아웃</button>`
