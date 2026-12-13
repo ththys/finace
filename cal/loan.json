@@ -1,6 +1,15 @@
 {
-"updated": "2026-12-06 03:46",
+"updated": "2026-12-13 11:00",
 "items": [
+{
+"t": "한양증권, 매도증권 담보융자 금리 4.9%로 인하…고객 부담 낮춘다",
+"d": "2026-12-03",
+"src": "한국금융신문",
+"url": "https://news.google.com/rss/articles/CBMifEFVX3lxTFB3OXJUS1l5Q1oyS2JFY2NoUENLV1hCcjV4VkljREU2T09qSEhpUno4Y1dMVUFHTFpfNlFxYnZ2bGkwUkJtZFA2RUxVd0g2bjl6cDlTZDkxX2JSVEhWUkdYRkd0WHZrdDBsYWExRkd5cHB2d1o1eE52RDd2YVM?oc=5",
+"broker": "한양증권",
+"rate": 4.9,
+"first": "2026-12-13"
+},
 {
 "t": "한양증권, 매도증권 담보융자 금리 연 9.0%→4.9%로 인하",
 "d": "2026-12-03",
