@@ -7,16 +7,21 @@ function viewJournal(app) {
   const sub = location.hash.slice("#journal".length).replace(/^\//, "");
   app.innerHTML = `<iframe id="jf" class="jframe" title="투자일지" src="${JOURNAL}#/${sub}"></iframe>`;
 }
+/* 공부 노트 (같은 사이트의 study/ 를 화면 안에, 투자일지와 같은 방식 — iframe id 도 같은 jf 라서 테마 알림이 그대로 감) */
+function viewStudy(app) {
+  const sub = location.hash.slice("#study".length).replace(/^\//, "");
+  app.innerHTML = `<iframe id="jf" class="jframe" title="공부 노트" src="study/#/${sub}"></iframe>`;
+}
 window.addEventListener("message", e => {
   if (e.origin !== location.origin || !e.data) return;
   const f = $("#jf"); if (!f) return;
-  if (e.data.type === "journal") {
+  if (e.data.type === "journal" || e.data.type === "study") {
     f.style.height = Math.max(640, e.data.h + 20) + "px";
-    const want = "#journal" + (e.data.path || "").replace(/^#\/?/, "/").replace(/^\/$/, "");
+    const want = "#" + e.data.type + (e.data.path || "").replace(/^#\/?/, "/").replace(/^\/$/, "");
     if (location.hash !== want) history.replaceState(null, "", want);
-  } else if (e.data.type === "journal-top") window.scrollTo(0, 0);
+  } else if (e.data.type === "journal-top" || e.data.type === "study-top") window.scrollTo(0, 0);
 });
-const ROUTES = { journal: viewJournal, home: viewHome, sectors: viewSectors, screen: viewScreen, watch: viewWatch, flow: viewFlow, stock: viewStock, reports: viewReports, cal: viewCal, sim: viewSim };
+const ROUTES = { journal: viewJournal, study: viewStudy, home: viewHome, sectors: viewSectors, screen: viewScreen, watch: viewWatch, flow: viewFlow, stock: viewStock, reports: viewReports, cal: viewCal, sim: viewSim };
 document.addEventListener("keydown", e => { if (e.key === "Escape") S.onEsc?.(); });
 function route() {
   const seg = location.hash.slice(1).split("/")[0].split("?")[0], k = ROUTES[seg] ? seg : "home";
@@ -69,7 +74,8 @@ const SHELL = `<header class="wrap mast">
   <a href="#cal" data-r="cal">일정</a>
   <a href="#sim" data-r="sim">시뮬</a>
   <span class="navsep" aria-hidden="true"></span>
-  <a href="#journal" data-r="journal">투자일지</a></div>
+  <a href="#journal" data-r="journal">투자일지</a>
+  <a href="#study" data-r="study">공부 노트</a></div>
   <button type="button" id="themeBtn" class="themebtn" title="라이트/다크 모드 바꾸기">🌙</button>
   <div class="search gsearch"><input id="gq" placeholder="🔍 종목 검색" autocomplete="off" aria-label="종목 검색"><ul class="sugg" id="gsugg" hidden></ul></div>
 </div></nav>
