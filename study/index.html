@@ -139,17 +139,45 @@ textarea#body{min-height:420px;font:14px/1.6 ui-monospace,Consolas,"Noto Sans KR
 .body .mermaid{margin:12px 0;text-align:center;overflow-x:auto}
 .mdbar{display:flex;flex-wrap:wrap;gap:4px}
 .mdbar .btn{padding:3px 8px;font-size:13px}
+/* 왼쪽 트리 (분야 → 글 → 하위 글) */
+header .wrap{max-width:1120px}
+.lay{max-width:1120px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px;align-items:start}
+.lay>main{min-width:0}
+#tree{margin-top:20px;font-size:14px;border-right:1px solid var(--line);padding:0 8px 40px 0;position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto}
+.embed #tree{position:static;max-height:none}
+.tr-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;color:var(--sub);padding:0 4px 6px}
+.tr-head button{border:0;background:none;color:var(--sub);cursor:pointer;font-size:16px;padding:0 4px;border-radius:4px}
+.tr-head button:hover{color:var(--accent);background:var(--accent-soft)}
+.tr-row{display:flex;align-items:center;gap:2px;border-radius:6px;padding:3px 4px;cursor:pointer;color:var(--ink);line-height:1.5}
+.tr-row:hover{background:var(--accent-soft)}
+.tr-row.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.tr-row.tr-cat{font-size:12px;font-weight:700;color:var(--sub);margin-top:6px}
+.tr-tw{width:18px;flex:none;text-align:center;color:var(--sub);font-size:12px;border-radius:4px}
+.tr-tw:hover{background:var(--line)}
+.tr-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr-n{font-size:11px;color:var(--sub);font-weight:400}
+.tr-add{opacity:0;border:0;background:none;color:var(--sub);cursor:pointer;padding:0 4px;font-size:15px;border-radius:4px}
+.tr-row:hover .tr-add{opacity:1} .tr-add:hover{color:var(--accent);background:var(--line)}
+.tr-kids{margin-left:12px;border-left:1px solid var(--line);padding-left:2px}
+#treeBtn{display:none;padding:4px 10px}
+@media (max-width:760px){
+  .lay{grid-template-columns:1fr;gap:0}
+  #tree{display:none;border:0;position:static;max-height:none;padding:0;border-bottom:1px solid var(--line);padding-bottom:12px}
+  body.treeopen #tree{display:block}
+  #treeBtn{display:inline-block}
+}
 </style>
 </head>
 <body>
 <header><div class="wrap">
+  <button class="btn" id="treeBtn" onclick="document.body.classList.toggle('treeopen')" title="글 목록 (트리)">☰</button>
   <h1 onclick="go('#/')">📚 공부 노트</h1>
   <span class="sp"></span>
   <span class="who" id="who"></span>
   <button class="btn pri" id="newBtn" onclick="go('#/new')" hidden>✏️ 새 글</button>
   <button class="btn" id="outBtn" hidden>로그아웃</button>
 </div></header>
-<main class="wrap" id="app"></main>
+<div class="wrap lay"><aside id="tree" hidden></aside><main id="app"></main></div>
 <div id="lightbox" onclick="this.style.display='none'"><img alt=""></div>
 <div class="toast" id="toast"></div>
 
@@ -481,7 +509,7 @@ async function viewEdit(id, params){
   const draftKey = "study_draft_" + (id || "new");
   let draft = null; try { draft = JSON.parse(localStorage.getItem(draftKey) || "null"); } catch {}
   const pre = params.get("parent") && byId(params.get("parent"));
-  const v = draft || { title: p?.title || "", category: p?.category || pre?.category || filt.cat || CATS[0],
+  const v = draft || { title: p?.title || "", category: p?.category || pre?.category || params.get("cat") || filt.cat || CATS[0],
     parent: p ? (p.parent || "") : (pre?.id || ""), tags: (p?.tags || []).join(" / "), body: p?.body || "" };
   // 상위 글 후보: 자기 자신과 자기 하위 글은 뺌
   const banned = new Set(); if (id) { const walk = x => { banned.add(x); kidsOf(x).forEach(k => walk(k.id)); }; walk(id); }
@@ -570,6 +598,40 @@ async function viewEdit(id, params){
 
 
 // ---------------- 라우터 ----------------
+// ---------------- 왼쪽 트리 ----------------
+const TREE_KEY = "study_open";
+let treeOpen; try { treeOpen = new Set(JSON.parse(localStorage.getItem(TREE_KEY) || "null") || CATS.map(c => "c:" + c)); } catch { treeOpen = new Set(); }
+const saveOpen = () => { try { localStorage.setItem(TREE_KEY, JSON.stringify([...treeOpen])); } catch {} };
+function renderTree(curId, reveal = true){
+  const el = $("#tree"); if (!el) return; el.hidden = false;
+  const cur = curId && byId(curId);
+  if (cur && reveal) { const path = pathOf(cur); treeOpen.add("c:" + (path[0].category || "기타")); path.slice(0, -1).forEach(x => treeOpen.add(x.id)); }
+  const catOf = p => (pathOf(p)[0].category || "기타");
+  const roots = posts.filter(p => !p.parent || !byId(p.parent));
+  const cats = [...new Set([...CATS, ...roots.map(catOf)])].filter(c => roots.some(p => catOf(p) === c));
+  const node = p => { const ks = kidsOf(p.id), open = treeOpen.has(p.id);
+    return `<div class="tr-row${p.id === curId ? " on" : ""}" data-go="${esc(p.id)}">
+      <span class="tr-tw" ${ks.length ? `data-tw="${esc(p.id)}" title="${open ? "접기" : "펼치기"}"` : ""}>${ks.length ? (open ? "▾" : "▸") : "·"}</span>
+      <span class="tr-t" title="${esc(p.title || "(제목 없음)")}">${esc(p.title || "(제목 없음)")}</span>
+      <button class="tr-add" data-add="${esc(p.id)}" title="하위 글 만들기">＋</button></div>
+      ${ks.length && open ? `<div class="tr-kids">${ks.map(node).join("")}</div>` : ""}`; };
+  el.innerHTML = `<div class="tr-head"><span>글 목록</span><button data-newtop title="새 글">＋</button></div>` +
+    (cats.length ? cats.map(c => { const k = "c:" + c, open = treeOpen.has(k), rs = roots.filter(p => catOf(p) === c).sort((a, b) => (a.title || "").localeCompare(b.title || "", "ko"));
+      return `<div class="tr-row tr-cat" data-tw="${esc(k)}"><span class="tr-tw">${open ? "▾" : "▸"}</span><span class="tr-t">${esc(c)} <span class="tr-n">${rs.length}</span></span>
+        <button class="tr-add" data-addcat="${esc(c)}" title="이 분야에 새 글">＋</button></div>${open ? rs.map(node).join("") : ""}`; }).join("")
+      : `<div class="hint" style="padding:4px">아직 글이 없어요</div>`);
+}
+document.addEventListener("click", e => {
+  const tree = e.target.closest("#tree"); if (!tree) return;
+  const add = e.target.closest("[data-add]"), addc = e.target.closest("[data-addcat]"), tw = e.target.closest("[data-tw]"), row = e.target.closest("[data-go]");
+  if (e.target.closest("[data-newtop]")) { go("#/new"); return; }
+  if (add) { e.stopPropagation(); go("#/new?parent=" + add.dataset.add); return; }
+  if (addc) { e.stopPropagation(); go("#/new?cat=" + encodeURIComponent(addc.dataset.addcat)); return; }
+  if (tw && (!row || e.target.closest(".tr-tw") || tw.classList.contains("tr-cat"))) { const k = tw.dataset.tw; treeOpen.has(k) ? treeOpen.delete(k) : treeOpen.add(k); saveOpen();
+    const cur = (location.hash.match(/#\/(?:post|edit)\/([\w-]+)/) || [])[1]; renderTree(cur, false); return; }
+  if (row) { document.body.classList.remove("treeopen"); go("#/post/" + row.dataset.go); }
+});
+
 async function route(){
   if (!user) return;
   const [path, qs] = location.hash.slice(1).split("?");
@@ -577,9 +639,10 @@ async function route(){
   const params = new URLSearchParams(qs || "");
   window.scrollTo(0, 0);
   try {
-    if (parts[0] === "post" && parts[1]) { await loadPosts(); await viewPost(parts[1]); }
+    await loadPosts(); renderTree(parts[1] || null);
+    if (parts[0] === "post" && parts[1]) await viewPost(parts[1]);
     else if (parts[0] === "new") await viewEdit(null, params);
-    else if (parts[0] === "edit" && parts[1]) { await loadPosts(); await viewEdit(parts[1], params); }
+    else if (parts[0] === "edit" && parts[1]) await viewEdit(parts[1], params);
     else await viewFeed();
   } catch (err) {
     app.innerHTML = `<div class="empty">불러오기 실패: ${esc(err.code || err.message)}<br><span class="hint">권한 오류(permission-denied)라면 허용된 계정이 아니거나 Firestore 규칙이 아직 안 바뀐 거예요.</span>
@@ -601,7 +664,7 @@ if (EMBED) {
 $("#outBtn").onclick = () => store.signOut();
 
 store.init(u => {
-  user = u; loaded = false; posts = [];
+  user = u; loaded = false; posts = []; if (!u) $("#tree").hidden = true;
   $("#who").textContent = u ? (u.email === "체험 모드" ? u.email : "로그인됨") : "";
   $("#newBtn").hidden = !u; $("#outBtn").hidden = !u || DEMO;
   if (u) route(); else viewLogin();
