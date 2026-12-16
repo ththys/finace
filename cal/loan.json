@@ -1,5 +1,5 @@
 {
-"updated": "2026-12-13 11:00",
+"updated": "2026-12-17 04:55",
 "items": [
 {
 "t": "한양증권, 매도증권 담보융자 금리 4.9%로 인하…고객 부담 낮춘다",
@@ -45,6 +45,15 @@
 "broker": "한양증권",
 "rate": 4.9,
 "first": "2026-12-03"
+},
+{
+"t": "신용융자 담보비율 140% 의무 면제…증권사별 반대매매 기준은",
+"d": "2026-11-09",
+"src": "포커스타임즈",
+"url": "https://news.google.com/rss/articles/CBMiWEFVX3lxTFBHcGxqTGF0ejBOUzgyTkRGN2o2LTZnbHI4d1ZIczFOcURfOUdvWGZGYU42NWU2RlRYWlk3NzVuRllhMVFaUGVuY21WVVhzZzk3eXZIV0NfUXU?oc=5",
+"broker": null,
+"rate": null,
+"first": "2026-12-17"
 },
 {
 "t": "[일문일답] \"미래에셋 등 참여 증권사, 매도대금담보대출 금리 5%대로 인하\"",
