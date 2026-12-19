@@ -8,7 +8,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
-<script src="../web/mdedit.js?v=1" charset="utf-8"></script>
+<script src="../web/cmlive.js?v=1" charset="utf-8"></script>
+<script src="../web/mdedit.js?v=2" charset="utf-8"></script>
 <style>
 :root{
   --bg:#f7f6f3; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e4e2dc;
@@ -557,7 +558,7 @@ async function viewEdit(id, params){
   body.addEventListener("drop", e => { e.preventDefault(); body.classList.remove("drop"); addImages([...e.dataTransfer.files]); });
   $("#file").onchange = e => { addImages([...e.target.files]); e.target.value = ""; };
 
-  const ed = window.mdEdit ? mdEdit(body, saveDraft) : null;
+  const ed = window.mdEdit ? mdEdit(body, saveDraft, { files: fs => addImages(fs), image: imageURL }) : null;
   $("#mdbar").onclick = e => { const b = e.target.closest("[data-l]"); if (!b || !ed) return; e.preventDefault();
     if (b.dataset.l === "b") ed.wrap("**", "**", "굵은 글"); else if (b.dataset.l === "h") ed.wrap("\n## ", "\n", "소제목"); else if (b.dataset.l === "in" || b.dataset.l === "out") ed.indent(b.dataset.l === "out"); else ed.toggleList(b.dataset.l); };
   if (window.mdModes) mdModes({ body, preview: $("#preview"), wrapEl: $("#edwrap"), buttons: { w: $("#tW"), p: $("#tP"), s: $("#tS") },

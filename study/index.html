@@ -9,7 +9,8 @@
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
-<script src="../web/mdedit.js?v=1" charset="utf-8"></script>
+<script src="../web/cmlive.js?v=1" charset="utf-8"></script>
+<script src="../web/mdedit.js?v=2" charset="utf-8"></script>
 <style>
 :root{
   --bg:#f7f6f3; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e4e2dc;
@@ -560,7 +561,7 @@ async function viewEdit(id, params){
     body.selectionStart = body.selectionEnd = s + text.length; saveDraft();
   };
   // 고른 글이 있으면 감싸고, 없으면 예시 글을 넣고 그 부분을 골라 둠
-  const ed = window.mdEdit ? mdEdit(body, saveDraft) : null;
+  const ed = window.mdEdit ? mdEdit(body, saveDraft, { files: fs => addImages(fs), image: imageURL }) : null;
   $("#mdbar").onclick = e => { const lb = e.target.closest("[data-l]"); if (lb && ed) { e.preventDefault(); const k = lb.dataset.l; k === "in" || k === "out" ? ed.indent(k === "out") : ed.toggleList(k); return; }
     const b = e.target.closest("[data-i]"); if (!b) return; e.preventDefault();
     const [, a, z, ph] = MD_TOOLS[+b.dataset.i], s = body.selectionStart, en = body.selectionEnd, sel = body.value.slice(s, en) || ph;
