@@ -9,6 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="../web/mdedit.js?v=1" charset="utf-8"></script>
 <style>
 :root{
   --bg:#f7f6f3; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e4e2dc;
@@ -139,6 +140,7 @@ textarea#body{min-height:420px;font:14px/1.6 ui-monospace,Consolas,"Noto Sans KR
 .body .mermaid{margin:12px 0;text-align:center;overflow-x:auto}
 .mdbar{display:flex;flex-wrap:wrap;gap:4px}
 .mdbar .btn{padding:3px 8px;font-size:13px}
+.mdsep{width:1px;background:var(--line);margin:2px 4px}
 /* 왼쪽 트리 (분야 → 글 → 하위 글) */
 header .wrap{max-width:1120px}
 .lay{max-width:1120px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px;align-items:start}
@@ -309,6 +311,7 @@ function renderMarkdown(md){
   return DOMPurify.sanitize(html);
 }
 async function hydrateImages(root){
+  window.mdTidy && mdTidy(root);
   for (const im of root.querySelectorAll('img[src^="#img-"]')) {
     const id = im.getAttribute("src").slice(5);
     im.removeAttribute("src"); im.alt = im.alt || "이미지 불러오는 중";
@@ -494,6 +497,7 @@ async function viewPost(id){
 }
 
 // ---------------- 화면: 쓰기/수정 ----------------
+const LIST_TOOLS = [["ul", "• 목록", "글머리 목록 (고른 줄들을 한꺼번에)"], ["ol", "1. 번호", "번호 목록"], ["task", "☐ 체크", "체크 목록"], ["quote", "❝ 인용", "인용"], ["in", "→", "들여쓰기 (Tab)"], ["out", "←", "내어쓰기 (Shift+Tab)"]];
 const MD_TOOLS = [
   ["굵게", "**", "**", "굵은 글"], ["형광펜", "==", "==", "중요한 말"], ["제목", "\n## ", "", "소제목"],
   ["표", "\n| 항목 | 값 |\n|---|---|\n| ", " |  |\n", "내용"],
@@ -526,15 +530,15 @@ async function viewEdit(id, params){
     </div>
     <div>
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
-        <div class="tabs"><button class="btn on" id="tW">쓰기</button><button class="btn" id="tP">미리보기</button></div>
-        <div class="mdbar" id="mdbar">${MD_TOOLS.map((t, i) => `<button class="btn" data-i="${i}" title="${esc(t[0])} 넣기">${esc(t[0])}</button>`).join("")}</div>
+        <div class="tabs"><button class="btn on" id="tW">쓰기</button><button class="btn" id="tP">미리보기</button><button class="btn" id="tS" title="왼쪽에 쓰고 오른쪽에서 바로 봐요">나란히</button></div>
+        <div class="mdbar" id="mdbar">${LIST_TOOLS.map(([k, l, t]) => `<button class="btn" data-l="${k}" title="${esc(t)}">${esc(l)}</button>`).join("")}<span class="mdsep"></span>${MD_TOOLS.map((t, i) => `<button class="btn" data-i="${i}" title="${esc(t[0])} 넣기">${esc(t[0])}</button>`).join("")}</div>
         <span style="flex:1"></span>
         <label class="btn" style="margin:0">🖼 이미지<input type="file" id="file" accept="image/*" multiple hidden></label>
       </div>
-      <textarea id="body" placeholder="마크다운으로 쓰면 돼요. 위 단추로 형광펜·접기·정보 패널·표·플로우차트를 넣을 수 있어요.
-이미지는 캡처 후 Ctrl+V로 붙여 넣거나 끌어다 놓으세요.">${esc(v.body)}</textarea>
-      <div id="preview" class="body" hidden></div>
-      <div class="hint">==형광펜== · [[다른 글 제목]] · ::: 접기 제목 … ::: · &gt; [!핵심] / [!메모] / [!주의] · \`\`\`mermaid 플로우차트 · ## 제목이 3개 이상이면 목차가 자동으로 생겨요. 쓰는 중인 내용은 이 브라우저에 임시 저장돼요.</div>
+      <div class="edwrap" id="edwrap"><textarea id="body" placeholder="그냥 쓰면 돼요. '- ' 나 '1. ' 로 시작하면 목록이 되고, Enter 를 치면 다음 항목이 이어져요 (Tab 들여쓰기, 빈 항목에서 Enter 면 끝).
+위 단추로 목록·형광펜·접기·정보 패널·표·플로우차트를 넣을 수 있어요. 이미지는 캡처 후 Ctrl+V 로 붙여 넣거나 끌어다 놓으세요.">${esc(v.body)}</textarea>
+      <div id="preview" class="body" hidden></div></div>
+      <div class="hint">목록: Enter 로 이어 쓰기 · Tab / Shift+Tab 들여쓰기 · Ctrl+B 굵게 · Ctrl+K 링크 · ==형광펜== · [[다른 글 제목]] · ::: 접기 제목 … ::: · &gt; [!핵심] / [!메모] / [!주의] · \`\`\`mermaid 플로우차트 · ## 제목이 3개 이상이면 목차가 자동으로 생겨요. 쓰는 중인 내용은 이 브라우저에 임시 저장돼요.</div>
     </div>
     <div class="actions" style="border:0;margin:0;padding:0">
       <button class="btn" id="cancel">취소</button><span style="flex:1"></span>
@@ -556,7 +560,9 @@ async function viewEdit(id, params){
     body.selectionStart = body.selectionEnd = s + text.length; saveDraft();
   };
   // 고른 글이 있으면 감싸고, 없으면 예시 글을 넣고 그 부분을 골라 둠
-  $("#mdbar").onclick = e => { const b = e.target.closest("[data-i]"); if (!b) return; e.preventDefault();
+  const ed = window.mdEdit ? mdEdit(body, saveDraft) : null;
+  $("#mdbar").onclick = e => { const lb = e.target.closest("[data-l]"); if (lb && ed) { e.preventDefault(); const k = lb.dataset.l; k === "in" || k === "out" ? ed.indent(k === "out") : ed.toggleList(k); return; }
+    const b = e.target.closest("[data-i]"); if (!b) return; e.preventDefault();
     const [, a, z, ph] = MD_TOOLS[+b.dataset.i], s = body.selectionStart, en = body.selectionEnd, sel = body.value.slice(s, en) || ph;
     body.value = body.value.slice(0, s) + a + sel + z + body.value.slice(en);
     body.focus(); body.selectionStart = s + a.length; body.selectionEnd = s + a.length + sel.length; saveDraft(); };
@@ -577,9 +583,10 @@ async function viewEdit(id, params){
   body.addEventListener("drop", e => { e.preventDefault(); body.classList.remove("drop"); addImages([...e.dataTransfer.files]); });
   $("#file").onchange = e => { addImages([...e.target.files]); e.target.value = ""; };
 
-  $("#tW").onclick = () => { $("#tW").classList.add("on"); $("#tP").classList.remove("on"); body.hidden = false; $("#preview").hidden = true; $("#mdbar").hidden = false; };
-  $("#tP").onclick = () => { $("#tP").classList.add("on"); $("#tW").classList.remove("on"); body.hidden = true; $("#mdbar").hidden = true;
-    const pv = $("#preview"); pv.hidden = false; pv.innerHTML = renderMarkdown(body.value); afterRender(pv); };
+  if (window.mdModes) mdModes({ body, preview: $("#preview"), wrapEl: $("#edwrap"), buttons: { w: $("#tW"), p: $("#tP"), s: $("#tS") },
+    render: pv => { pv.innerHTML = renderMarkdown(body.value); afterRender(pv); }, onMode: m => { $("#mdbar").hidden = m === "p"; } });
+  else { $("#tW").onclick = () => { body.hidden = false; $("#preview").hidden = true; $("#mdbar").hidden = false; };
+    $("#tP").onclick = () => { body.hidden = true; $("#mdbar").hidden = true; const pv = $("#preview"); pv.hidden = false; pv.innerHTML = renderMarkdown(body.value); afterRender(pv); }; }
 
   $("#cancel").onclick = () => { go(id ? "#/post/" + id : "#/"); if (body.value !== (p?.body || "")) toast("쓰던 내용은 임시 글로 남아 있어요"); };
   $("#save").onclick = async () => {
