@@ -9,7 +9,25 @@
   const LI = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(\[[ xX]\]\s+)?(.*)$/;
   const QT = /^(\s*>\s?)(.*)$/;
 
-  function mdEdit(ta, onChange) {
+  /* 옵시디언처럼 쓰는 칸 (web/cmlive.js 가 있으면): 원래 textarea 는 숨기고 value·selectionStart·hidden 등을
+     편집기와 이어 둬서, 화면 쪽 코드(임시 저장·이미지 넣기·미리보기)는 예전처럼 body.value 를 쓰면 됨 */
+  function liveEdit(ta, onChange, opts) {
+    const box = document.createElement("div"); box.className = "cmwrap";
+    ta.insertAdjacentElement("afterend", box); ta.style.display = "none";
+    const ed = window.mkLiveEditor(box, { doc: ta.value, placeholder: ta.placeholder, files: opts.files, image: opts.image,
+      onChange: () => { ta.dispatchEvent(new Event("input", { bubbles: true })); onChange && onChange(); } });
+    const def = (k, get, set) => Object.defineProperty(ta, k, { configurable: true, get, set });
+    def("value", () => ed.getValue(), v => ed.setValue(String(v)));
+    def("selectionStart", () => ed.getSel()[0], v => ed.setSel(v, Math.max(v, ed.getSel()[1])));
+    def("selectionEnd", () => ed.getSel()[1], v => ed.setSel(Math.min(ed.getSel()[0], v), v));
+    def("hidden", () => box.hidden, v => { box.hidden = !!v; });
+    ta.focus = () => ed.focus();
+    ta.setSelectionRange = (a, b) => ed.setSel(a, b);
+    return { wrap: ed.wrap, toggleList: ed.toggleList, indent: ed.indent, renumber: () => {}, live: true, editor: ed };
+  }
+
+  function mdEdit(ta, onChange, opts = {}) {
+    if (window.mkLiveEditor && !opts.plain) { try { return liveEdit(ta, onChange, opts); } catch (e) { console.warn("live editor", e); } }
     const changed = () => { ta.dispatchEvent(new Event("input", { bubbles: true })); onChange && onChange(); };
     const lineStart = (v, i) => v.lastIndexOf("\n", i - 1) + 1;
     const lineEnd = (v, i) => { const j = v.indexOf("\n", i); return j < 0 ? v.length : j; };
@@ -192,6 +210,27 @@
 .edwrap.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
 .edwrap.split #preview{border:1px solid var(--line);border-radius:8px;padding:8px 14px;max-height:75vh;overflow:auto;position:sticky;top:70px}
 .edwrap.split textarea#body{min-height:60vh}
-@media (max-width:760px){.edwrap.split{display:block}#tS{display:none}}`;
+@media (max-width:760px){.edwrap.split{display:block}#tS{display:none}}
+.cmwrap .cm-editor{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:15px/1.75 "Noto Sans KR",system-ui,sans-serif}
+.cmwrap .cm-editor.cm-focused{outline:none;border-color:var(--accent)}
+.cmwrap .cm-scroller{min-height:420px;font-family:inherit;line-height:inherit}
+.edwrap.split .cmwrap .cm-scroller{min-height:60vh}
+.cmwrap .cm-content{padding:12px 14px;caret-color:var(--ink)}
+.cmwrap .cm-placeholder{color:var(--sub)}
+.cmwrap .cm-bullet{color:var(--sub);display:inline-block;min-width:.8em;text-align:center}
+.cmwrap .cm-olmark{color:var(--sub)}
+.cmwrap input.cm-check{width:auto;height:auto;padding:0;border:0;margin:0 6px 0 0;vertical-align:-2px;cursor:pointer;display:inline-block}
+.cmwrap .cm-done{color:var(--sub);text-decoration:line-through}
+.cmwrap .cm-hl{background:rgba(245,183,0,.35);border-radius:2px}
+.cmwrap .cm-wiki,.cmwrap .cm-linktext{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.cmwrap .cm-icode{background:var(--bg);border-radius:4px;padding:0 3px}
+.cmwrap .cm-quote{border-left:3px solid var(--accent);padding-left:12px;color:var(--sub)}
+.cmwrap .cm-callout{border-left:4px solid var(--watch,var(--accent));background:var(--accent-soft,rgba(127,127,127,.08));padding-left:12px}
+.cmwrap .cm-callout-key{border-left-color:var(--accent)}.cmwrap .cm-callout-warn{border-left-color:var(--warn,#d9822b)}
+.cmwrap .cm-callout-label{font-weight:700}
+.cmwrap .cm-codeblock{background:var(--bg);font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+.cmwrap .cm-hr{display:inline-block;width:100%;border-top:1px solid var(--line);vertical-align:middle}
+.cmwrap .cm-img img{max-width:100%;max-height:360px;border-radius:6px;display:block;margin:4px 0}
+.cmwrap .cm-h1,.cmwrap .cm-h2{padding-top:6px}`;
   const st = document.createElement("style"); st.textContent = window.MD_LIST_CSS; document.head.appendChild(st);
 })();
