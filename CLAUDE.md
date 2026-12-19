@@ -43,6 +43,7 @@ Firebase (Auth + Firestore) = 개인 데이터만: 로그인(구글), 관심종�
 - 투자일지 파일을 바탕으로 만든 별도 게시판(종목·가격 기능 없음). 분야(category) + 상위 글(parent)로 트리, 태그·검색.
 - 마크다운 확장(디자인 위키 기능 일부): `==형광펜==`, `[[다른 글 제목]]`, `> [!핵심]/[!메모]/[!주의]` 정보 패널, `::: 제목` … `:::` 접기, ```` ```mermaid ```` 플로우차트(mermaid 11.4.1 CDN), `##` 제목 3개 이상이면 목차. 글쓰기 칸 위 단추로도 넣음.
 - 왼쪽 트리(renderTree): 분야 → 글 → 하위 글, ▸/▾ 접고 펼침(study_open 에 기억), 보고 있는 글의 상위는 자동으로 펼침, ＋ 로 하위 글·분야 새 글. 좁은 화면(760px 이하)은 ☰ 로 여닫음.
+- 글쓰기 칸은 web/mdedit.js(투자일지와 같이 씀, `<script src="../web/mdedit.js?v=N" charset="utf-8">` — 고치면 v 올림): Enter 로 목록·인용 이어 쓰기(빈 항목 Enter 면 끝/한 단계 바깥), Tab·Shift+Tab·→←단추 들여쓰기, 번호 자동 다시 매김, 목록·번호·체크·인용 단추, Ctrl+B/I/K, 붙여 넣은 •○ 글머리 → '- ', 쓰기/미리보기/나란히(md_mode 기억), 체크 목록 표시 mdTidy(hydrateImages 에서). 한글 조합 중엔 가로채지 않음.
 - 삭제하면 하위 글은 지운 글의 상위로 올라감. main.js 의 viewStudy 는 투자일지와 같은 iframe id(jf)를 써서 테마·높이 알림을 같이 씀(메시지 type: study / study-top).
 
 ## 데이터 (data/, build_site.py · flowsite.py 가 만듦)
