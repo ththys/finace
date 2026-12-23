@@ -207,10 +207,41 @@ button.more{margin-top:6px;border:1px solid var(--rule);background:transparent;b
 .rrg g.pt{cursor:pointer}
 .rrg g.pt:hover polyline{opacity:1;stroke-width:2.4}
 /* 스크리너 */
-.sform{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;padding:12px;background:var(--card);border:1px solid var(--rule);border-radius:6px}
-.sform label{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:4px;align-items:center;font-size:12px;color:var(--sub)}
-.sform .chk{display:flex;gap:10px;flex-wrap:wrap;align-items:center;grid-column:1/-1}
-.sform .chk label{display:flex;gap:4px;grid-template-columns:none}
+.sform{display:grid;gap:10px;padding:12px;background:var(--card);border:1px solid var(--rule);border-radius:6px}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px 16px}
+.sform label{display:grid;grid-template-columns:minmax(0,1fr) 66px 66px;gap:4px;align-items:center;font-size:12px;color:var(--sub)}
+.sform label i{font-style:normal;color:var(--faint);font-size:11px}
+.sform input[type=number].has{border-color:var(--accent)} .sform input[type=number].bad{border-color:var(--up);color:var(--up)}
+.sform .chk{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center}
+.sform .chk label{display:flex;gap:4px}
+.sbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sbar #ssec{width:220px} .sbar #sq{width:140px} .sbar #smore{margin-left:auto}
+.sgrp{font-size:11px;font-weight:700;color:var(--accent);margin:12px 0 6px;padding-top:10px;border-top:1px solid var(--rule)}
+.sform #smorebox{display:none} .sform.open #smorebox{display:block}
+.combo{position:relative;display:flex}
+.combo input{width:100%;padding-right:26px!important;text-overflow:ellipsis} .combo.set input{border-color:var(--accent)}
+.combo>button{position:absolute;right:0;top:0;bottom:0;width:26px;border:0;background:none;color:var(--sub);cursor:pointer;padding:0}
+.combolist{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:100%;width:max-content;max-width:min(320px,calc(100vw - 48px));max-height:320px;overflow:auto;background:var(--card);border:1px solid var(--rule-strong);border-radius:6px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}
+.combolist div{display:flex;justify-content:space-between;gap:16px;padding:6px 8px;border-radius:4px;cursor:pointer;white-space:nowrap}
+.combolist div.at,.combolist div[data-i]:hover{background:var(--sel)} .combolist div.cur{font-weight:700}
+.combolist small{color:var(--faint);font-weight:400} .combolist .none{color:var(--sub);cursor:default}
+.combolist mark{background:none;color:var(--accent);font-weight:700}
+.schips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:26px}
+.schip{display:inline-flex;border:1px solid var(--accent);border-radius:999px;font-size:12px;overflow:hidden}
+.schip button,.schipall{border:0;background:none;cursor:pointer;font-family:inherit;font-size:12px;padding:3px 4px 3px 10px;color:var(--ink)}
+.schip button+button{padding:3px 9px 3px 5px;color:var(--sub)} .schip button:hover,.schipall:hover{color:var(--accent)}
+.schipall{color:var(--sub);text-decoration:underline;padding:3px 6px}
+th.on{color:var(--accent)}
+@media (max-width:760px){
+  .spre{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -2px} .spre::-webkit-scrollbar{display:none} .spre button{flex:none;padding:7px 13px}
+  .sform .smain{display:none} .sform.open .smain{display:grid}
+  .sgrid{grid-template-columns:minmax(0,1fr)} .sform label{grid-template-columns:minmax(0,1fr) 88px 88px}
+  .sform input:not([type=checkbox]),.sform select{font-size:16px;padding:7px 8px} /* 16px 보다 작으면 아이폰이 화면을 확대함 */
+  .sform .chk label{padding:6px 0;font-size:13px} .combolist div{padding:10px 8px;font-size:14px}
+  .sbar>*{flex:1 1 calc(50% - 4px);min-width:0} .sbar #ssec,.sbar #sq{width:auto} .sbar #smore{margin:0;padding:8px 12px}
+  .schip button{padding-top:6px;padding-bottom:6px}
+  .wide{display:none} #stab td.name small{display:block;margin-left:0}
+}
 input.grp{width:90px;border:1px solid var(--rule);background:transparent;color:var(--ink);border-radius:4px;padding:2px 6px;font-size:12px;font-family:inherit}
 
 .stats.br{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
