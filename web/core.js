@@ -144,8 +144,7 @@ async function periodData(start, tickers) {
   return { d, s: out, baseDate: dates[b] };
 }
 /** 묶음 지수: 기간 바의 '가중' 설정에 따라 시총가중(기본) 또는 동일가중(기준일에 종목마다 같은 금액을 산 경우) */
-function capIndex(pd, tickers) {
-  const eq = store.get("wmode", "cap") === "eq";
+function capIndex(pd, tickers, eq = isEq()) {
   let wsum = 0; const acc = new Float64Array(pd.d.length);
   for (const t of tickers) {
     const x = pd.s[t]; if (!x) continue;
@@ -245,7 +244,7 @@ function periodBar(onChange) {
 function destroyCharts() { S.charts.forEach(c => c.destroy()); S.charts = []; }
 /** el 안에 그려 둔 차트만 지움 (그 칸만 다시 그릴 때) */
 function destroyIn(el) { S.charts.filter(c => el.contains(c.root)).forEach(c => { c.destroy(); S.charts.splice(S.charts.indexOf(c), 1); }); }
-function lineChart(el, d, series, { pct = false, ref = null, height = 260, legend = true, compact = false, marks = [], won = false, onToggle = null, bands = null, lastTag = null, crosshair = !compact, zoom = !compact, focus = false } = {}) {
+function lineChart(el, d, series, { pct = false, ref = null, height = 260, legend = true, compact = false, marks = [], won = false, onToggle = null, bands = null, lastTag = null, crosshair = !compact, zoom = !compact, focus = false, tipMax = 8, tipDay = false } = {}) {
   const xs = d.map(s => Date.parse(s + "T00:00:00Z") / 1000);
   const ink = css("--ink"), sub = css("--sub"), rule = css("--rule");
   const palette = [css("--ink"), css("--accent"), css("--faint"), css("--up"), css("--down"), "#b07d2a", "#7a52b3", "#2f8f9d"];
@@ -286,11 +285,14 @@ function lineChart(el, d, series, { pct = false, ref = null, height = 260, legen
       const ox = uu.over.offsetLeft, oy = uu.over.offsetTop, day = d[idx] || "";
       ylab.hidden = false; ylab.textContent = yfmt(uu.posToVal(top, "y")); ylab.style.top = (oy + top - 9) + "px"; ylab.style.left = "0px"; ylab.style.width = (ox - 2) + "px";
       xlab.hidden = !day; xlab.textContent = day; xlab.style.left = (ox + left) + "px"; xlab.style.top = (oy + uu.over.clientHeight + 2) + "px";
-      const rows = uu.series.slice(1).map((sr, i) => [sr, uu.data[i + 1][idx]]).filter(([sr, v]) => sr.show && v != null && sr.label).slice(0, 8);
+      const rows = uu.series.slice(1).map((sr, i) => [sr, uu.data[i + 1][idx]]).filter(([sr, v]) => sr.show && v != null && sr.label);
+      if (tipDay) rows.sort((a, b) => b[1] - a[1]);   // 그날 많이 오른 순서로, 전날 대비 하루 등락도 같이
+      const more = rows.length - tipMax; if (more > 0) rows.splice(tipMax);
+      const day1 = sr => { const a = uu.data[uu.series.indexOf(sr)], p = a[idx - 1]; return !tipDay || p == null || !p ? "" : ` <span class="${cls(a[idx] - p)}">${fmtPct((a[idx] / p - 1) * 100, 1)}</span>`; };
       tip.hidden = false; tip.classList.toggle("multi", rows.length > 1);
-      tip.innerHTML = `${day}` + rows.map(([sr, v]) => `<br><i style="color:${typeof sr.stroke === "function" ? sr.stroke(uu) : sr.stroke}">■</i> ${esc(sr.label)} <b>${sr.value(uu, v)}</b>`).join("");
+      tip.innerHTML = `${day}` + rows.map(([sr, v]) => `<br><i style="color:${typeof sr.stroke === "function" ? sr.stroke(uu) : sr.stroke}">■</i> ${esc(sr.label)} <b>${sr.value(uu, v)}</b>${day1(sr)}`).join("") + (more > 0 ? `<br><span class="muted">… 외 ${more}개</span>` : "");
       const tw = tip.offsetWidth || 120, flip = left > uu.over.clientWidth - tw - 20;
-      tip.style.left = (ox + left + (flip ? -tw - 12 : 14)) + "px"; tip.style.top = (oy + Math.max(0, top - 40)) + "px"; }];
+      tip.style.left = (ox + left + (flip ? -tw - 12 : 14)) + "px"; tip.style.top = (oy + Math.max(0, Math.min(top - 40, uu.over.clientHeight - tip.offsetHeight))) + "px"; }];
   }
   const u = new uPlot(opts, [xs, ...series.map(s => s.data)], el);
   if (crosshair) {

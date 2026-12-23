@@ -174,10 +174,10 @@ function viewSectors(app) {
     <div class="loading" id="ld">불러오는 중…</div>
     <div id="secwrap" hidden style="display:grid;grid-template-columns:minmax(0,1fr);gap:18px">
       <div id="sectbl2"></div>
+      <section class="chart" id="scmp" style="scroll-margin-top:64px"><h3 id="slt"></h3><div class="tabs" id="scmpk" style="margin:6px 0"></div><div id="sline"></div></section>
       <div class="two"><div class="chart"><h3 id="c1t"></h3><div id="c1"></div></div><div class="chart"><h3>고점 대비 낙폭 <small>%</small></h3><div id="c2"></div></div></div>
       <div><h3 id="stt" style="margin-bottom:6px"></h3>
         <div class="chart"><h3 id="sbt"></h3><div id="sbar" style="overflow-x:auto"></div></div>
-        <div class="chart"><h3 id="slt"></h3><div id="sline"></div></div>
         <div id="stbl"></div></div>
     </div></div>`;
   let cur = null;
@@ -247,7 +247,7 @@ async function drawRRG(onPick) {
         ${p.lab.far ? `<line x1="${p.px.toFixed(1)}" y1="${p.py.toFixed(1)}" x2="${(p.lab.x + (p.lab.an === "end" ? -2 : 2)).toFixed(1)}" y2="${(p.lab.y - 4).toFixed(1)}" stroke="var(--faint)" stroke-width=".6"/>` : ""}
         <text x="${p.lab.x.toFixed(1)}" y="${p.lab.y.toFixed(1)}" text-anchor="${p.lab.an}" class="lb">${esc(p.lab.name)}</text></g>`; }).join("")}
   </svg>`;
-  el.querySelectorAll("g.pt").forEach(g => g.onclick = () => { store.set("sector", g.dataset.s); drawRRG(onPick); onPick(); });
+  el.querySelectorAll("g.pt").forEach(g => g.onclick = () => { store.set("sector", g.dataset.s); S.secGo = true; drawRRG(onPick); onPick(); });
 }
 async function renderSectors(start) {
   destroyCharts(); $("#ld").hidden = false;
@@ -259,9 +259,9 @@ async function renderSectors(start) {
   const secs = {};
   S.stocks.forEach(s => (secs[s.s] ||= []).push(s.t));
   const rows = Object.entries(secs).map(([sec, ts]) => {
-    const idx = capIndex(pd, ts); if (!idx) return null;
+    const cap = capIndex(pd, ts, false), eq = capIndex(pd, ts, true), idx = isEq() ? eq : cap; if (!idx) return null;
     const st = ddStats(idx, pd.d);
-    return { id: sec, s: sec, k: ts.length, ret: (idx.at(-1) - 1) * 100, vs: (idx.at(-1) - mkt.at(-1)) * 100, mdd: st.mdd, cur: st.cur, idx };
+    return { id: sec, s: sec, k: ts.length, rc: (cap.at(-1) - 1) * 100, re: (eq.at(-1) - 1) * 100, ret: (idx.at(-1) - 1) * 100, vs: (idx.at(-1) - mkt.at(-1)) * 100, mdd: st.mdd, cur: st.cur, idx };
   }).filter(Boolean);
   let sel = store.get("sector", null); if (!rows.find(r => r.s === sel)) sel = [...rows].sort((a, b) => b.ret - a.ret)[0].s;
   $("#ld").hidden = true; $("#secwrap").hidden = false;
@@ -269,11 +269,12 @@ async function renderSectors(start) {
     destroyCharts();
     sortableTable($("#sectbl2"), [
       { k: "s", l: "섹터", f: r => `<td class="name">${esc(r.s)}<small>${r.k}</small></td>` },
-      { k: "ret", l: "수익률", f: r => pctCell(r.ret, 30) },
-      { k: "vs", l: "코스피 대비", f: r => pctCell(r.vs, 20) },
+      { k: "rc", l: "시총가중", on: !isEq(), t: "큰 종목일수록 많이 반영한 섹터 수익률", f: r => pctCell(r.rc, 30) },
+      { k: "re", l: "동일가중", on: isEq(), t: "종목마다 같은 금액을 샀을 때의 섹터 수익률", f: r => pctCell(r.re, 30) },
+      { k: "vs", l: "코스피 대비", t: "위에서 고른 가중 방식끼리 비교", f: r => pctCell(r.vs, 20) },
       { k: "mdd", l: "MDD", f: r => `<td class="down">${fmtPct(r.mdd)}</td>` },
       { k: "cur", l: "현재 낙폭", f: r => `<td class="${r.cur < -0.005 ? "down" : ""}">${fmtPct(r.cur)}</td>` },
-    ], rows, { key: "ret", selected: r => r.s === sel, onRow: r => { sel = r.s; store.set("sector", sel); draw(); drawRRG(() => {}); } });
+    ], rows, { key: S.secSort?.[0] || (isEq() ? "re" : "rc"), asc: S.secSort?.[1], onSort: (k, a) => S.secSort = [k, a], selected: r => r.s === sel, onRow: r => { sel = r.s; store.set("sector", sel); S.secGo = true; draw(); drawRRG(() => {}); } });
     const r = rows.find(x => x.s === sel);
     $("#c1t").innerHTML = `${esc(sel)} vs 코스피 <small>기준일 ${pd.baseDate} = 100</small>`;
     lineChart($("#c1"), pd.d, [{ label: sel, data: r.idx.map(v => v * 100), width: 2 }, { label: "코스피", data: mkt.map(v => v * 100), dash: [5, 4] }], { ref: 100 });
@@ -284,6 +285,7 @@ async function renderSectors(start) {
       const q = rdd[t] || {};
       return { id: t, n: S.byT[t].n, ret: (v.at(-1) - 1) * 100, vs: (v.at(-1) - r.idx.at(-1)) * 100, mdd: st.mdd, cur: st.cur,
         m20: q.mdd20, m60: q.mdd60, cap: S.byT[t].cap }; });
+    const cu = drawSectorCompare(sel, pd, ts, srows, mkt);
     $("#stt").textContent = `${sel} 종목 ${srows.length}개 · 누르면 종목 차트`;
     /* 종목별 기간 수익률 막대 (종목마다 같은 크기 = 동일가중으로 보는 그림) */
     const bars = [...srows].filter(x => isFinite(x.ret)).sort((a, b) => b.ret - a.ret), eqAvg = bars.reduce((a, x) => a + x.ret, 0) / (bars.length || 1);
@@ -298,11 +300,6 @@ async function renderSectors(start) {
           return `<g data-t="${b.id}" style="cursor:pointer"><title>${esc(b.n)} ${fmtPct(b.ret)}</title><rect x="${x}" y="${y0}" width="${Math.max(2, bw - 3)}" height="${h}" fill="${b.ret >= 0 ? up : dn}" opacity=".85"/>
             ${bars.length <= 30 ? `<text transform="translate(${x + bw / 2},${H - bot + 6}) rotate(55)" fill="${sub}">${esc(b.n.length > 7 ? b.n.slice(0, 7) + "…" : b.n)}</text>` : ""}</g>`; }).join("")}</svg>`;
       $("#sbar").querySelectorAll("g[data-t]").forEach(g => g.onclick = () => openStock(g.dataset.t)); }
-    /* 큰 종목들의 흐름 (기준일 = 100) + 동일가중·섹터 지수 */
-    const big = [...srows].sort((a, b) => b.cap - a.cap).slice(0, 8), eqLine = pd.d.map((_, i) => { let s = 0, n = 0; ts.forEach(t => { const v = pd.s[t].v[i]; if (v != null) { s += v; n++; } }); return n ? s / n * 100 : null; });
-    $("#slt").innerHTML = `종목별 흐름 <small>기준일 = 100 · 시총 큰 ${big.length}종목 · 굵은 선 = 동일가중 평균, 점선 = 섹터 지수 · 범례를 누르면 끄고 켬</small>`;
-    lineChart($("#sline"), pd.d, [{ label: "동일가중", data: eqLine, width: 2.6, color: css("--accent") }, { label: "섹터 지수", data: r.idx.map(v => v * 100), dash: [5, 4], color: css("--ink") },
-      ...big.map(b => ({ label: b.n, data: pd.s[b.id].v.map(v => v == null ? null : v * 100), width: 1.2 }))], { ref: 100, height: 300, focus: true });
     sortableTable($("#stbl"), [
       { k: "n", l: "종목", f: r => `<td class="name">${star(r.id)}${esc(r.n)}<small>${r.id}</small></td>` },
       { k: "ret", l: "수익률", f: r => pctCell(r.ret, 40) },
@@ -313,8 +310,35 @@ async function renderSectors(start) {
       { k: "cur", l: "현재 낙폭", f: r => `<td class="${r.cur < -0.005 ? "down" : ""}">${fmtPct(r.cur)}</td>` },
       { k: "cap", l: "시총(억)", f: r => `<td>${fmtNum(r.cap)}</td>` },
     ], srows, { key: "ret", onRow: r => openStock(r.id) });
+    // 표에서 종목에 마우스를 올리면 비교 차트에서 그 선만 진하게
+    $("#stbl").onmouseover = e => { const tr = e.target.closest("tbody tr"), u = cu(); if (!u || !tr) return;
+      const i = u.series.findIndex(x => x.label === S.byT[tr.dataset.id]?.n); if (i > 0 && u.series[i].show) u.setSeries(i, { focus: true }); };
+    $("#stbl").onmouseleave = () => cu()?.setSeries(null, { focus: false });
+    if (S.secGo) { S.secGo = false; $("#scmp").scrollIntoView({ block: "start", behavior: "smooth" }); }   // 섹터를 누르면 바로 비교 차트로
   };
   draw();
+}
+/** 섹터에 속한 종목끼리 비교 (관심종목 '비교' 와 같은 모양, 기준일 = 100). 16종목까지는 전부, 많으면 고르기 단추 */
+function drawSectorCompare(sec, pd, ts, srows, mkt) {
+  const MAX = 16, many = srows.length > MAX, box = $("#sline"); let u = null;
+  const by = { cap: ["시총 큰", (a, b) => b.cap - a.cap], up: ["많이 오른", (a, b) => b.ret - a.ret], dn: ["많이 내린", (a, b) => a.ret - b.ret], all: ["전체", (a, b) => b.cap - a.cap] };
+  const cap = capIndex(pd, ts, false).map(v => v * 100), eq = capIndex(pd, ts, true).map(v => v * 100);
+  const show = () => {
+    const k = many ? store.get("seccmp", "cap") : "all", all = many && k === "all", N = all ? 60 : MAX;
+    const pick = [...srows].filter(x => isFinite(x.ret)).sort((by[k] || by.cap)[1]).slice(0, N).sort((a, b) => b.ret - a.ret);
+    if (u) { S.charts = S.charts.filter(x => x !== u); u.destroy(); } box.innerHTML = "";
+    $("#slt").innerHTML = `${esc(sec)} 종목 비교 <small>기준일 ${pd.baseDate} = 100 · ${many ? `${srows.length}종목 중 ${all ? (srows.length > N ? `시총 큰 ${pick.length}` : "전체") : `${by[k][0]} ${pick.length}`}` : `전체 ${pick.length}종목`} · 점선 = 섹터 평균·코스피 · 마우스를 올리면 그날 값과 하루 등락${all ? "" : " · 범례를 누르면 켜고 꺼요"}</small>`;
+    $("#scmpk").hidden = !many;
+    $("#scmpk").innerHTML = many ? Object.entries(by).map(([x, [l]]) => `<button data-k="${x}" class="${x === k ? "on" : ""}">${l}${x === "all" ? ` ${Math.min(60, srows.length)}` : ` ${MAX}`}</button>`).join("") : "";
+    tabsBind("#scmpk", x => { store.set("seccmp", x); show(); });
+    u = lineChart(box, pd.d, [
+      ...pick.map((r, i) => ({ label: r.n, data: ffill(pd.s[r.id].v).map(v => v == null ? null : v * 100), color: `hsl(${(i * 137.5) % 360} 55% ${isDark() ? 65 : 42}%)`, width: all ? 1 : 1.6 })),
+      { label: "섹터 동일가중", data: eq, color: css("--accent"), width: 2.4, dash: [6, 4] }, { label: "섹터 시총가중", data: cap, color: css("--ink"), width: 2.4, dash: [6, 4] },
+      { label: "코스피", data: mkt.map(v => v * 100), color: css("--sub"), width: 1.8, dash: [2, 4] },
+    ], { ref: 100, height: 340, focus: true, legend: !all, tipMax: 20, tipDay: true });
+  };
+  show();
+  return () => u;
 }
 
 /** 여러 매크로 시리즈를 날짜 합집합으로 맞춤 */
