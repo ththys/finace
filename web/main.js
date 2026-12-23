@@ -53,7 +53,7 @@ function renderTape() {
 /** 화면 틀 (머리글 · 시장 요약 줄 · 메뉴 · 본문 자리 · 바닥글) */
 const SHELL = `<header class="wrap mast">
   <div class="mast-row">
-    <h1>코스피 <span>데일리</span></h1>
+    <h1><a href="#home" class="brand" title="홈으로">코스피 <span>데일리</span></a></h1>
     <div class="dateline" id="dateline"></div>
     <div class="user" id="user"></div>
   </div>
