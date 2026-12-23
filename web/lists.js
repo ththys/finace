@@ -134,10 +134,20 @@ async function renderWatch(start) {
 }
 
 /* ---------------- 스크리너 ---------------- */
-const SF = [["cap", "시총(억)"], ["val", "거래대금(억)"], ["d1", "오늘 %"], ["w1", "1주 %"], ["m1", "1개월 %"], ["m3", "3개월 %"], ["ytd", "YTD %"],
-  ["dHi", "52주 고점 대비 %"], ["mdd20", "20일 MDD %"], ["vs1m", "섹터 대비 1개월 %p"], ["vr", "거래량 배수"], ["over", "매물대 위 비중 %"],
-  ["per", "PER (배)"], ["pbr", "PBR (배)"], ["div", "배당수익률 %"], ["roe", "ROE % (PBR÷PER)"], ["mom12", "12-1개월 모멘텀 %"], ["sd", "변동성 % (연환산)"],
-  ["fAll", "멀티팩터 점수 (0~100)"], ["fV", "밸류 점수"], ["fM", "모멘텀 점수"], ["fQ", "퀄리티 점수"], ["fL", "저변동 점수"]];
+/* [키, 이름, 단위, 묶음, 설명]. 묶음 "main" = 늘 보이는 조건, 나머지는 [조건 더 보기] 안 */
+const SF = [
+  ["cap", "시총", "억", "main", "시가총액 (억 원)"], ["val", "거래대금", "억", "main", "오늘 거래대금 (억 원)"],
+  ["d1", "오늘", "%", "main", "오늘 등락률"], ["m1", "1개월", "%", "main", "최근 21거래일 수익률"],
+  ["per", "PER", "배", "main", "주가 ÷ 주당순이익. 적자 회사는 값이 없어서 빠져요"], ["pbr", "PBR", "배", "main", "주가 ÷ 주당순자산. 1 아래면 장부가보다 싸요"],
+  ["div", "배당수익률", "%", "main", "주당 배당금 ÷ 주가"], ["roe", "ROE", "%", "main", "PBR ÷ PER 로 계산한 자기자본이익률"],
+  ["w1", "1주", "%", "수익률", "최근 5거래일 수익률"], ["m3", "3개월", "%", "수익률", "최근 63거래일 수익률"], ["ytd", "YTD", "%", "수익률", "올해 수익률"],
+  ["vs1m", "섹터 대비 1개월", "%p", "수익률", "1개월 수익률에서 같은 섹터 평균을 뺀 값"], ["mom12", "12-1개월 모멘텀", "%", "수익률", "1년 전부터 한 달 전까지의 수익률"],
+  ["dHi", "52주 고점 대비", "%", "위치·위험", "고점에서 10% 아래면 -10"], ["mdd20", "20일 MDD", "%", "위치·위험", "최근 20일 안에서 가장 크게 빠진 폭 (마이너스 값)"],
+  ["sd", "변동성(연환산)", "%", "위치·위험", "최근 6개월 하루 등락 폭을 1년 기준으로 바꾼 값"], ["vr", "거래량 배수", "배", "위치·위험", "오늘 거래량 ÷ 최근 20일 평균"],
+  ["over", "매물대 위 비중", "%", "위치·위험", "최근 1년 거래량 중 지금보다 비싸게 거래된 비율. 낮을수록 위에 매물이 적어요"],
+  ["fAll", "멀티팩터 점수", "점", "점수 (0~100, 높을수록 좋음)", "밸류·모멘텀·퀄리티·저변동 점수의 평균"], ["fV", "밸류 점수", "점", "점수 (0~100, 높을수록 좋음)", "PER·PBR 이 쌀수록 높음"],
+  ["fM", "모멘텀 점수", "점", "점수 (0~100, 높을수록 좋음)", "12-1개월 수익률이 높을수록 높음"], ["fQ", "퀄리티 점수", "점", "점수 (0~100, 높을수록 좋음)", "ROE 가 높을수록 높음"],
+  ["fL", "저변동 점수", "점", "점수 (0~100, 높을수록 좋음)", "주가가 덜 출렁일수록 높음"]];
 const SB = [["a20", "20일선 위"], ["a60", "60일선 위"], ["a200", "200일선 위"], ["align", "정배열(20>60>120)"]];
 const SPRESET = [
   ["신고가 근처", { dHi: { min: -3 }, val: { min: 30 } }],
@@ -153,59 +163,149 @@ const SPRESET = [
   ["퀀트: 싸고 돈 잘 버는 (마법공식형)", { fV: { min: 70 }, fQ: { min: 70 }, cap: { min: 1000 } }],
   ["퀀트: 저변동 우량", { fL: { min: 80 }, fQ: { min: 60 }, cap: { min: 3000 } }],
 ];
+/** 지금 걸린 조건 목록 [{id, l(글), test(종목), drop(조건 → 그 조건을 뺀 조건)}] — 거르기·칩·'빼면 몇 종목' 이 같이 씀 */
+function screenConds(f) {
+  const n = x => x.toLocaleString("ko-KR", { maximumFractionDigits: 2 }), out = [];
+  const add = (id, l, test) => out.push({ id, l, test, drop: o => { const c = { ...o }; delete c[id]; return c; } });
+  if (f.mk && f.mk !== "ALL") add("mk", f.mk === "KOSPI" ? "코스피" : "코스닥", r => r.m === f.mk);
+  if (f.sec) add("sec", f.sec, r => r.s === f.sec);
+  if (f.q) add("q", `이름 '${f.q}'`, r => r.n.toLowerCase().includes(f.q.toLowerCase()));
+  SF.forEach(([k, l, u]) => { const c = f[k]; if (!c || (c.min == null && c.max == null)) return;
+    add(k, c.min != null && c.max != null ? `${l} ${n(c.min)}~${n(c.max)}${u}` : c.min != null ? `${l} ${n(c.min)}${u} 이상` : `${l} ${n(c.max)}${u} 이하`,
+      r => r[k] != null && (c.min == null || r[k] >= c.min) && (c.max == null || r[k] <= c.max)); });
+  SB.forEach(([k, l]) => f[k] && add(k, l, r => r[k] === true));
+  return out;
+}
+/** 검색되는 고르기 칸. items [{v, l, sub}] 를 돌려주는 함수를 받음. 글자를 치면 그 글자가 든 것만 (띄어쓰기·가운뎃점 무시), ↑↓ Enter Esc */
+function comboBox(box, { all, items, value = "", label, onPick }) {
+  const norm = s => s.toLowerCase().replace(/[\s·.,/]/g, "");
+  box.classList.add("combo");
+  box.innerHTML = `<input type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="${esc(label)}" autocomplete="off" spellcheck="false"><button type="button" tabindex="-1" aria-label="목록 열기">▾</button><div class="combolist" role="listbox" hidden></div>`;
+  const inp = box.querySelector("input"), list = box.querySelector(".combolist"), arrow = box.querySelector("button");
+  let cur = value, hits = [], at = 0;
+  const show = () => { inp.value = cur ? items().find(x => x.v === cur)?.l ?? cur : ""; inp.placeholder = all; box.classList.toggle("set", !!cur); };
+  const close = () => { list.hidden = true; inp.setAttribute("aria-expanded", "false"); show(); };
+  const mark = l => { const q = inp.value.trim(), i = q ? l.toLowerCase().indexOf(q.toLowerCase()) : -1;
+    return i < 0 || list.dataset.all ? esc(l) : esc(l.slice(0, i)) + "<mark>" + esc(l.slice(i, i + q.length)) + "</mark>" + esc(l.slice(i + q.length)); };
+  const draw = (showAll = false) => {
+    const ws = showAll ? [] : inp.value.split(/[ ·,/]+/).map(norm).filter(Boolean), q = ws.length; if (showAll) list.dataset.all = 1; else delete list.dataset.all;
+    hits = [...(q ? [] : [{ v: "", l: all }]), ...items().filter(x => ws.every(w => norm(x.l).includes(w)))];
+    at = Math.max(0, showAll ? hits.findIndex(x => x.v === cur) : 0);
+    list.innerHTML = hits.map((x, i) => `<div role="option" data-i="${i}" class="${i === at ? "at" : ""}${x.v === cur ? " cur" : ""}"><span>${mark(x.l)}</span><small>${x.sub ?? ""}</small></div>`).join("") || `<div class="none">'${esc(inp.value.trim())}' 이(가) 들어간 항목이 없어요</div>`;
+    list.hidden = false; inp.setAttribute("aria-expanded", "true"); list.querySelector(".at")?.scrollIntoView({ block: "nearest" });
+  };
+  const pick = x => { if (!x) return; cur = x.v; close(); onPick(cur); };
+  inp.onfocus = () => { inp.select(); draw(true); };
+  inp.onclick = () => { if (list.hidden) draw(true); };
+  inp.oninput = e => { e.stopPropagation(); draw(); };
+  inp.onchange = e => e.stopPropagation();
+  inp.onblur = () => close();
+  let wait = false;   // 한글 조합 중에 Enter 를 누르면 글자가 끝난 뒤 고름 (Enter 를 두 번 안 눌러도 되게)
+  inp.addEventListener("compositionend", () => { if (wait) { wait = false; setTimeout(() => { draw(); pick(hits[at]); }); } });
+  inp.onkeydown = e => { if (e.isComposing) { if (e.key === "Enter") wait = true; return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (list.hidden) return draw(true); if (!hits.length) return;
+      at = (at + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length;
+      list.querySelectorAll("[data-i]").forEach((d, i) => d.classList.toggle("at", i === at)); list.querySelector(".at")?.scrollIntoView({ block: "nearest" }); }
+    else if (e.key === "Enter") { e.preventDefault(); if (!list.hidden) pick(hits[at]); }
+    else if (e.key === "Escape" && !list.hidden) { e.stopPropagation(); close(); } };
+  list.onmousedown = e => e.preventDefault();   // 누르는 동안 입력 칸이 닫히지 않게
+  list.onclick = e => { const d = e.target.closest("[data-i]"); if (d) { pick(hits[+d.dataset.i]); inp.blur(); } };
+  arrow.onmousedown = e => { e.preventDefault(); if (list.hidden) { inp.focus(); draw(true); } else inp.blur(); };
+  show();
+  return { get: () => cur, set: v => { cur = v || ""; show(); } };
+}
 function viewScreen(app) {
   const f = store.get("screen", { cap: { min: 1000 } });
-  app.innerHTML = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:14px">
+  const field = ([k, l, u, , tip]) => `<label title="${esc(tip)}"><span>${l} <i>${u}</i></span>${["min", "max"].map(m => `<input type="number" step="any" inputmode="text" data-k="${k}" data-m="${m}" placeholder="${m === "min" ? "최소" : "최대"}" aria-label="${l} ${m === "min" ? "최소" : "최대"}">`).join("")}</label>`;
+  const groups = [...new Set(SF.map(x => x[3]))].filter(g => g !== "main");
+  app.innerHTML = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px">
     <div><div class="kicker">스크리너</div><h2>조건으로 전 종목 거르기</h2>
-      <p class="small muted">${S.stocks.length.toLocaleString()}종목, ${S.meta.asof} 종가 기준. 칸을 비우면 조건 없음.</p></div>
-    <div class="tabs" id="spre">${SPRESET.map(([l], i) => `<button data-k="${i}">${l}</button>`).join("")}<button data-k="reset">초기화</button></div>
-    <div class="sform">
-      ${SF.map(([k, l]) => `<label><span>${l}</span><input type="number" step="any" data-k="${k}" data-m="min" placeholder="최소" value="${f[k]?.min ?? ""}"><input type="number" step="any" data-k="${k}" data-m="max" placeholder="최대" value="${f[k]?.max ?? ""}"></label>`).join("")}
-      <div class="chk">${SB.map(([k, l]) => `<label><input type="checkbox" data-b="${k}" ${f[k] ? "checked" : ""}> ${l}</label>`).join("")}</div>
-      <div class="chk"><select id="smk" aria-label="시장">${[["ALL", "코스피+코스닥"], ["KOSPI", "코스피"], ["KOSDAQ", "코스닥"]].map(([k, l]) => `<option value="${k}" ${k === (f.mk || "ALL") ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <select id="ssec" aria-label="섹터"><option value="">전체 섹터</option>${[...new Set(S.stocks.map(s => s.s))].sort().map(x => `<option ${x === f.sec ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
-        <input id="sq" placeholder="이름 포함" value="${esc(f.q || "")}" style="max-width:140px"></div>
+      <p class="small muted wide">${S.stocks.length.toLocaleString()}종목, ${S.meta.asof} 종가 기준</p></div>
+    <div class="tabs spre" id="spre">${SPRESET.map(([l, o], i) => `<button data-k="${i}" title="${esc(screenConds(o).map(c => c.l).join(" · "))}">${l}</button>`).join("")}</div>
+    <div class="sform" id="sform">
+      <div class="sbar"><select id="smk" aria-label="시장">${[["ALL", "코스피+코스닥"], ["KOSPI", "코스피"], ["KOSDAQ", "코스닥"]].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>
+        <div id="ssec"></div>
+        <input id="sq" type="search" placeholder="종목 이름" aria-label="종목 이름에 들어간 글자">
+        <button type="button" class="act" id="smore" aria-controls="smorebox"></button></div>
+      <div class="sgrid smain">${SF.filter(x => x[3] === "main").map(field).join("")}</div>
+      <div id="smorebox">${groups.map(g => `<div class="sgrp">${g}</div><div class="sgrid">${SF.filter(x => x[3] === g).map(field).join("")}</div>`).join("")}
+        <div class="sgrp">이동평균선</div><div class="chk">${SB.map(([k, l]) => `<label><input type="checkbox" data-b="${k}"> ${l}</label>`).join("")}</div></div>
     </div>
+    <div class="schips" id="schips"></div>
     <div id="sres"><p class="loading">전 종목 계산 중…</p></div></div>`;
-  const read = () => { const o = {}; app.querySelectorAll(".sform input[type=number]").forEach(i => { if (i.value !== "") (o[i.dataset.k] ||= {})[i.dataset.m] = +i.value; });
-    app.querySelectorAll(".sform input[type=checkbox]").forEach(i => { if (i.checked) o[i.dataset.b] = true; });
-    o.mk = $("#smk").value; o.sec = $("#ssec").value; o.q = $("#sq").value.trim(); return o; };
-  const write = o => { app.querySelectorAll(".sform input[type=number]").forEach(i => i.value = o[i.dataset.k]?.[i.dataset.m] ?? "");
-    app.querySelectorAll(".sform input[type=checkbox]").forEach(i => i.checked = !!o[i.dataset.b]); $("#smk").value = o.mk || "ALL"; $("#ssec").value = o.sec || ""; $("#sq").value = o.q || ""; };
-  let tm; const go = () => { clearTimeout(tm); tm = setTimeout(() => { const o = read(); store.set("screen", o); renderScreen(o); }, 200); };
-  app.querySelector(".sform").addEventListener("input", go); app.querySelector(".sform").addEventListener("change", go);
-  $("#spre").querySelectorAll("button").forEach(b => b.onclick = () => { write(b.dataset.k === "reset" ? {} : SPRESET[+b.dataset.k][1]); go(); });
-  renderScreen(f);
+  const form = $("#sform"), nums = [...form.querySelectorAll("input[type=number]")], chks = [...form.querySelectorAll("input[type=checkbox]")];
+  // 섹터: 고른 시장의 것만, 종목 수와 함께
+  const cnt = {}; S.stocks.forEach(s => cnt[s.s] = (cnt[s.s] || 0) + 1);
+  const secs = () => { const mk = $("#smk").value; return Object.keys(cnt).sort((a, b) => isKQsec(a) - isKQsec(b) || a.localeCompare(b)).filter(s => mk === "ALL" || isKQsec(s) === (mk === "KOSDAQ")).map(s => ({ v: s, l: s, sub: cnt[s] + "종목" })); };
+  const sec = comboBox($("#ssec"), { all: "전체 섹터 (검색)", label: "섹터 검색해서 고르기", items: secs, value: f.sec || "", onPick: () => go(0) });
+  const read = () => { const o = {}; nums.forEach(i => { if (i.value !== "") (o[i.dataset.k] ||= {})[i.dataset.m] = +i.value; });
+    chks.forEach(i => { if (i.checked) o[i.dataset.b] = true; });
+    o.mk = $("#smk").value; o.sec = sec.get(); o.q = $("#sq").value.trim(); return o; };
+  const write = o => { nums.forEach(i => i.value = o[i.dataset.k]?.[i.dataset.m] ?? ""); chks.forEach(i => i.checked = !!o[i.dataset.b]);
+    $("#smk").value = o.mk || "ALL"; sec.set(o.sec); $("#sq").value = o.q || ""; };
+  const setMore = on => { store.set("scrmore", on); form.classList.toggle("open", on); paintMore(); };
+  const paintMore = () => { const on = form.classList.contains("open"), n = screenConds(read()).filter(c => SF.some(x => x[0] === c.id && x[3] !== "main") || SB.some(x => x[0] === c.id)).length;
+    $("#smore").textContent = (on ? "조건 접기 ▴" : "조건 더 보기 ▾") + (n ? ` · ${n}개 사용 중` : ""); $("#smore").setAttribute("aria-expanded", on); };
+  // 조건이 바뀔 때마다: 켜진 프리셋·조건 칩·잘못 넣은 칸 표시
+  const paint = o => {
+    const strip = x => JSON.stringify([...SF, ...SB].map(([k]) => x[k] ?? null)), now = strip(o);
+    $("#spre").querySelectorAll("button").forEach(b => { const on = strip(SPRESET[+b.dataset.k][1]) === now; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    const cs = screenConds(o), box = $("#schips");
+    box.innerHTML = cs.length ? cs.map(c => `<span class="schip"><button type="button" data-go="${c.id}" title="이 조건 고치기">${esc(c.l)}</button><button type="button" data-x="${c.id}" aria-label="${esc(c.l)} 조건 빼기">✕</button></span>`).join("") + `<button type="button" class="schipall" data-x="*">모두 지우기</button>` : `<span class="small muted">걸린 조건이 없어요. 위에서 프리셋을 고르거나 숫자를 넣어 보세요.</span>`;
+    nums.forEach(i => { const c = o[i.dataset.k]; i.classList.toggle("bad", !!c && c.min != null && c.max != null && c.min > c.max); i.classList.toggle("has", i.value !== ""); });
+    paintMore();
+  };
+  let tm; const go = (ms = 200) => { clearTimeout(tm); tm = setTimeout(() => { const o = read(); store.set("screen", o); paint(o); renderScreen(o, apply); }, ms); };
+  const apply = o => { write(o); go(0); };
+  form.addEventListener("input", () => go()); form.addEventListener("change", e => {
+    if (e.target.id === "smk" && sec.get() && !secs().some(x => x.v === sec.get())) sec.set("");   // 코스피 섹터를 고른 채 코스닥으로 바꾸면 늘 0개라서
+    go(); });
+  nums.forEach(i => i.addEventListener("wheel", () => i.blur(), { passive: true }));   // 스크롤하다 숫자가 바뀌지 않게
+  $("#smore").onclick = () => setMore(!form.classList.contains("open"));
+  // 프리셋은 숫자 조건만 바꿈 (고른 시장·섹터·이름은 그대로). 켜진 걸 다시 누르면 끔
+  $("#spre").querySelectorAll("button").forEach(b => b.onclick = () => { const o = read(); apply({ ...(b.classList.contains("on") ? {} : SPRESET[+b.dataset.k][1]), mk: o.mk, sec: o.sec, q: o.q }); });
+  $("#schips").onclick = e => { const x = e.target.closest("[data-x]"), g = e.target.closest("[data-go]");
+    if (x) { apply(x.dataset.x === "*" ? {} : screenConds(read()).find(c => c.id === x.dataset.x).drop(read())); return; }
+    if (g) { const k = g.dataset.go, i = k === "mk" ? $("#smk") : k === "sec" ? $("#ssec input") : k === "q" ? $("#sq") : form.querySelector(`[data-k="${k}"],[data-b="${k}"]`);
+      if (i && !i.offsetParent) setMore(true); i?.focus(); i?.scrollIntoView({ block: "center" }); } };
+  write(f); form.classList.toggle("open", !!store.get("scrmore", false)); paint(read());
+  renderScreen(f, apply);
 }
 const fCell = v => `<td style="color:${v == null ? "var(--faint)" : v >= 80 ? "var(--up)" : v <= 20 ? "var(--down)" : "var(--sub)"}">${v ?? "–"}</td>`;
-async function renderScreen(f) {
-  const U = await universe();
-  if (f.over) { if (!U.overDone) { $("#sres") && ($("#sres").innerHTML = `<p class="loading">매물대 계산 중…</p>`); await overhead(U); U.overDone = true; } }
-  const el = $("#sres"); if (!el) return;
-  const q = (f.q || "").toLowerCase();
-  const ok = r => SF.every(([k]) => { const c = f[k]; if (!c) return true; const v = r[k]; if (v == null) return false; return (c.min == null || v >= c.min) && (c.max == null || v <= c.max); })
-    && SB.every(([k]) => !f[k] || r[k] === true) && (!f.mk || f.mk === "ALL" || r.m === f.mk) && (!f.sec || r.s === f.sec) && (!q || r.n.toLowerCase().includes(q));
-  const qk = f.fAll || f.fV || f.fM || f.fQ || f.fL, sk0 = qk ? "fAll" : "val";
-  const hit = U.rows.filter(ok), shown = hit.sort((x, y) => (y[sk0] ?? -1) - (x[sk0] ?? -1)).slice(0, 400);
-  el.innerHTML = `<p class="small" style="margin:0 0 6px"><b>${hit.length.toLocaleString()}</b>종목${hit.length > 400 ? (qk ? " · 멀티팩터 상위 400개만 표시" : " · 거래대금 상위 400개만 표시") : ""} · 행을 누르면 종목 차트 · 표가 넘치면 옆으로 밀어서 PER·PBR·시총 보기</p><div id="stab"></div>`;
+const SCOL = {
+  p: ["현재가", r => `<td>${fmtNum(r.p)}</td>`], d1: ["오늘", r => pctCell(r.d1, 8)], w1: ["1주", r => pctCell(r.w1, 15)], m1: ["1개월", r => pctCell(r.m1, 30)], m3: ["3개월", r => pctCell(r.m3, 50)],
+  ytd: ["YTD", r => pctCell(r.ytd, 60)], vs1m: ["섹터대비 1개월", r => `<td class="${cls(r.vs1m)}">${r.vs1m == null ? "–" : (r.vs1m > 0 ? "+" : "") + r.vs1m.toFixed(1) + "%p"}</td>`], mom12: ["12-1모멘텀", r => pctCell(r.mom12, 80)],
+  dHi: ["52주고점 대비", r => `<td class="${r.dHi != null && r.dHi > -3 ? "up" : ""}">${fmtPct(r.dHi, 1)}</td>`], mdd20: ["20일MDD", r => `<td class="down">${fmtPct(r.mdd20, 1)}</td>`],
+  sd: ["변동성", r => `<td>${r.sd == null ? "–" : r.sd.toFixed(0) + "%"}</td>`], vr: ["거래량배수", r => `<td class="${r.vr >= 3 ? "up" : ""}">${r.vr == null ? "–" : r.vr.toFixed(1) + "x"}</td>`],
+  val: ["거래대금(억)", r => `<td>${fmtNum(r.val)}</td>`], over: ["매물대위", r => `<td>${r.over == null ? "–" : r.over.toFixed(0) + "%"}</td>`],
+  per: ["PER", r => `<td>${r.per ? r.per.toFixed(1) : "–"}</td>`], pbr: ["PBR", r => `<td>${r.pbr ? r.pbr.toFixed(2) : "–"}</td>`], div: ["배당%", r => `<td>${r.div ? r.div.toFixed(1) : "–"}</td>`],
+  roe: ["ROE", r => `<td>${r.roe == null ? "–" : r.roe.toFixed(1) + "%"}</td>`],
+  fAll: ["멀티팩터", r => `<td class="${r.fAll >= 75 ? "up" : ""}">${r.fAll ?? "–"}</td>`], fV: ["밸류", r => fCell(r.fV)], fM: ["모멘텀", r => fCell(r.fM)], fQ: ["퀄리티", r => fCell(r.fQ)], fL: ["저변동", r => fCell(r.fL)],
+  cap: ["시총(억)", r => `<td>${fmtNum(r.cap)}</td>`],
+};
+const SCOL_BASE = ["m1", "ytd", "dHi", "mdd20", "vr", "val", "per", "pbr", "div", "fAll", "fV", "fM", "fQ", "fL", "cap"];
+async function renderScreen(f, apply) {
+  const tok = S.scrTok = {}, U = await universe();
+  if (f.over && !U.overDone) { const e = $("#sres"); if (e) e.innerHTML = `<p class="loading">매물대 계산 중…</p>`; await overhead(U); U.overDone = true; }
+  const el = $("#sres"); if (!el || tok !== S.scrTok) return;   // 그 사이 조건이 또 바뀌었으면 새 것만 그림
+  const cs = screenConds(f), hit = U.rows.filter(r => cs.every(c => c.test(r)));
+  if (!hit.length) {   // 0종목: 이유와, 어느 조건을 빼면 몇 종목이 되는지
+    const bad = SF.find(([k]) => f[k]?.min != null && f[k]?.max != null && f[k].min > f[k].max);
+    const opt = cs.map(c => ({ c, n: U.rows.filter(r => cs.every(x => x === c || x.test(r))).length })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 5);
+    el.innerHTML = `<div class="empty"><b>조건에 맞는 종목이 없어요.</b><div class="small" style="margin-top:4px">${bad ? `${bad[1]}의 최소가 최대보다 커요. 두 숫자를 확인해 주세요.` : opt.length ? "아래 조건 하나를 빼면 이만큼 나와요." : "조건을 두 개 이상 풀어야 나와요."}</div>
+      <div class="tabs" style="justify-content:center;margin-top:10px">${opt.map((x, i) => `<button type="button" data-i="${i}">${esc(x.c.l)} 빼기 → ${x.n.toLocaleString()}종목</button>`).join("")}</div></div>`;
+    el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => apply(opt[+b.dataset.i].c.drop(f)));
+    return;
+  }
+  // 조건으로 건 항목은 표 앞쪽으로. 정렬은 고른 대로 유지
+  const act = SF.map(x => x[0]).filter(k => f[k] && k !== "d1" && k !== "cap"), keys = ["p", "d1", ...act, ...SCOL_BASE.filter(k => !act.includes(k))];
+  const qk = f.fAll || f.fV || f.fM || f.fQ || f.fL, st = S.scrSort && (S.scrSort.key === "n" || keys.includes(S.scrSort.key)) ? S.scrSort : { key: qk ? "fAll" : "val", asc: false };
+  el.innerHTML = `<p class="small" style="margin:0 0 6px"><b>${hit.length.toLocaleString()}</b>종목${hit.length > 400 ? " · 정렬 순서대로 400개만 표시" : ""}<span class="wide"> · 제목을 누르면 정렬, 행을 누르면 종목 차트</span></p><div id="stab"></div>`;
   sortableTable($("#stab"), [
     { k: "n", l: "종목", f: r => `<td class="name">${star(r.t)}${esc(r.n)}<small>${r.t} · ${esc(r.s.replace("코스닥 ", "코스닥·"))}</small></td>` },
-    { k: "p", l: "현재가", f: r => `<td>${fmtNum(r.p)}</td>` },
-    { k: "d1", l: "오늘", f: r => pctCell(r.d1, 8) },
-    { k: "m1", l: "1개월", f: r => pctCell(r.m1, 30) },
-    { k: "ytd", l: "YTD", f: r => pctCell(r.ytd, 60) },
-    { k: "dHi", l: "52주고점 대비", f: r => `<td class="${r.dHi > -3 ? "up" : ""}">${fmtPct(r.dHi, 1)}</td>` },
-    { k: "mdd20", l: "20일MDD", f: r => `<td class="down">${fmtPct(r.mdd20, 1)}</td>` },
-    { k: "vr", l: "거래량배수", f: r => `<td class="${r.vr >= 3 ? "up" : ""}">${r.vr == null ? "–" : r.vr.toFixed(1) + "x"}</td>` },
-    { k: "val", l: "거래대금(억)", f: r => `<td>${fmtNum(r.val)}</td>` },
-    ...(U.overDone ? [{ k: "over", l: "매물대위", f: r => `<td>${r.over == null ? "–" : r.over.toFixed(0) + "%"}</td>` }] : []),
-    { k: "per", l: "PER", f: r => `<td>${r.per ? r.per.toFixed(1) : "–"}</td>` },
-    { k: "pbr", l: "PBR", f: r => `<td>${r.pbr ? r.pbr.toFixed(2) : "–"}</td>` },
-    { k: "div", l: "배당%", f: r => `<td>${r.div ? r.div.toFixed(1) : "–"}</td>` },
-    { k: "fAll", l: "멀티팩터", f: r => `<td class="${r.fAll >= 75 ? "up" : ""}" title="밸류 ${r.fV ?? "–"} · 모멘텀 ${r.fM ?? "–"} · 퀄리티 ${r.fQ ?? "–"} · 저변동 ${r.fL ?? "–"}">${r.fAll ?? "–"}</td>` },
-    { k: "fV", l: "V", f: r => fCell(r.fV) }, { k: "fM", l: "M", f: r => fCell(r.fM) }, { k: "fQ", l: "Q", f: r => fCell(r.fQ) }, { k: "fL", l: "L", f: r => fCell(r.fL) },
-    { k: "cap", l: "시총(억)", f: r => `<td>${fmtNum(r.cap)}</td>` },
-  ], shown, { key: sk0, onRow: r => openStock(r.t) });
+    ...keys.map(k => ({ k, l: SCOL[k][0], f: SCOL[k][1], t: SF.find(x => x[0] === k)?.[4], on: act.includes(k) })),
+  ], hit, { key: st.key, asc: st.asc, limit: 400, onSort: (key, asc) => S.scrSort = { key, asc }, onRow: r => { S.scrY = scrollY; openStock(r.t); } });
+  if (S.scrY) { const y = S.scrY; S.scrY = 0; requestAnimationFrame(() => scrollTo(0, y)); }   // 종목 차트에서 돌아오면 보던 자리로
 }
 
 /* ---------------- 리포트 ---------------- */

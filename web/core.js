@@ -338,14 +338,16 @@ function heatStyle(v, scale) {
   const a = Math.min(1, Math.abs(v) / scale) * 28;
   return `background:color-mix(in srgb, var(${v >= 0 ? "--up" : "--down"}) ${a.toFixed(0)}%, transparent)`;
 }
-function sortableTable(el, cols, rows, { key, asc = false, onRow, selected } = {}) {
+function sortableTable(el, cols, rows, { key, asc = false, onRow, selected, limit, onSort } = {}) {
   let sk = key, sa = asc;
   const draw = () => {
     const rs = [...rows].sort((a, b) => { const x = a[sk], y = b[sk]; if (x == null) return 1; if (y == null) return -1;
-      return (typeof x === "string" ? x.localeCompare(y) : x - y) * (sa ? 1 : -1); });
-    el.innerHTML = `<div class="tablewrap"><table><thead><tr>${cols.map(c => `<th data-k="${c.k}" class="${c.k === sk ? "sorted" + (sa ? " asc" : "") : ""}">${c.l}</th>`).join("")}</tr></thead>
+      return (typeof x === "string" ? x.localeCompare(y) : x - y) * (sa ? 1 : -1); }).slice(0, limit);
+    const left = el.querySelector(".tablewrap")?.scrollLeft || 0;   // 옆으로 민 자리 유지
+    el.innerHTML = `<div class="tablewrap"><table><thead><tr>${cols.map(c => `<th data-k="${c.k}"${c.t ? ` title="${esc(c.t)}"` : ""} class="${c.k === sk ? "sorted" + (sa ? " asc" : "") : ""}${c.on ? " on" : ""}">${c.l}</th>`).join("")}</tr></thead>
       <tbody>${rs.map(r => `<tr class="${onRow ? "click" : ""} ${selected && selected(r) ? "sel" : ""}" data-id="${esc(r.id)}">${cols.map(c => c.f(r)).join("")}</tr>`).join("")}</tbody></table></div>`;
-    el.querySelectorAll("th").forEach(th => th.onclick = () => { const k = th.dataset.k; if (k === sk) sa = !sa; else { sk = k; sa = false; } draw(); });
+    el.querySelectorAll("th").forEach(th => th.onclick = () => { const k = th.dataset.k; if (k === sk) sa = !sa; else { sk = k; sa = false; } onSort?.(sk, sa); draw(); });
+    if (left) el.querySelector(".tablewrap").scrollLeft = left;
     if (onRow) el.querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => onRow(rows.find(r => String(r.id) === tr.dataset.id)));
   };
   draw();
