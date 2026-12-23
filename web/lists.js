@@ -283,6 +283,16 @@ const SCOL = {
   fAll: ["멀티팩터", r => `<td class="${r.fAll >= 75 ? "up" : ""}">${r.fAll ?? "–"}</td>`], fV: ["밸류", r => fCell(r.fV)], fM: ["모멘텀", r => fCell(r.fM)], fQ: ["퀄리티", r => fCell(r.fQ)], fL: ["저변동", r => fCell(r.fL)],
   cap: ["시총(억)", r => `<td>${fmtNum(r.cap)}</td>`],
 };
+/** 표가 본문 폭보다 넓으면 화면 양옆 빈 곳까지 넓혀서 잘리지 않게 (그래도 모자라면 옆으로 밀기) */
+function fitScreen() {
+  const el = $("#stab"), w = el?.querySelector(".tablewrap"); if (!w) return;
+  el.style.width = el.style.marginLeft = "";
+  const base = el.clientWidth, need = w.querySelector("table").offsetWidth; if (need <= base) return;
+  const left = el.getBoundingClientRect().left, room = document.documentElement.clientWidth - (parseFloat(getComputedStyle(document.body).paddingRight) || 0) - 16;   // 채팅 창이 열려 있으면 그만큼 뺌
+  const width = Math.min(need + 1, room - 16); if (width <= base) return;
+  const x = Math.max(16, Math.min(left - (width - base) / 2, room - width));
+  el.style.width = width + "px"; el.style.marginLeft = x - left + "px";
+}
 const SCOL_BASE = ["m1", "ytd", "dHi", "mdd20", "vr", "val", "per", "pbr", "div", "fAll", "fV", "fM", "fQ", "fL", "cap"];
 async function renderScreen(f, apply) {
   const tok = S.scrTok = {}, U = await universe();
@@ -305,6 +315,7 @@ async function renderScreen(f, apply) {
     { k: "n", l: "종목", f: r => `<td class="name">${star(r.t)}${esc(r.n)}<small>${r.t} · ${esc(r.s.replace("코스닥 ", "코스닥·"))}</small></td>` },
     ...keys.map(k => ({ k, l: SCOL[k][0], f: SCOL[k][1], t: SF.find(x => x[0] === k)?.[4], on: act.includes(k) })),
   ], hit, { key: st.key, asc: st.asc, limit: 400, onSort: (key, asc) => S.scrSort = { key, asc }, onRow: r => { S.scrY = scrollY; openStock(r.t); } });
+  fitScreen(); if (!S.scrFit) { S.scrFit = true; addEventListener("resize", fitScreen); }
   if (S.scrY) { const y = S.scrY; S.scrY = 0; requestAnimationFrame(() => scrollTo(0, y)); }   // 종목 차트에서 돌아오면 보던 자리로
 }
 
