@@ -232,6 +232,7 @@ button.more{margin-top:6px;border:1px solid var(--rule);background:transparent;b
 .schip button+button{padding:3px 9px 3px 5px;color:var(--sub)} .schip button:hover,.schipall:hover{color:var(--accent)}
 .schipall{color:var(--sub);text-decoration:underline;padding:3px 6px}
 th.on{color:var(--accent)}
+#stab td.name small{display:block;margin-left:0} #stab th,#stab td{padding-left:6px;padding-right:6px} #stab td{padding-top:5px;padding-bottom:5px}
 @media (max-width:760px){
   .spre{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -2px} .spre::-webkit-scrollbar{display:none} .spre button{flex:none;padding:7px 13px}
   .sform .smain{display:none} .sform.open .smain{display:grid}
@@ -240,7 +241,7 @@ th.on{color:var(--accent)}
   .sform .chk label{padding:6px 0;font-size:13px} .combolist div{padding:10px 8px;font-size:14px}
   .sbar>*{flex:1 1 calc(50% - 4px);min-width:0} .sbar #ssec,.sbar #sq{width:auto} .sbar #smore{margin:0;padding:8px 12px}
   .schip button{padding-top:6px;padding-bottom:6px}
-  .wide{display:none} #stab td.name small{display:block;margin-left:0}
+  .wide{display:none}
 }
 input.grp{width:90px;border:1px solid var(--rule);background:transparent;color:var(--ink);border-radius:4px;padding:2px 6px;font-size:12px;font-family:inherit}
 
