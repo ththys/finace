@@ -232,6 +232,7 @@ def update_fundamentals(conn, days):
 def update_stock_flows(conn, end, watch):
     """관심종목만: 투자자별 순매수, 외국인 지분율, 공매도 잔고"""
     from pykrx import stock
+    login = not any(getattr(sys.modules.get(m), "krx", {}).get("ok") is False for m in ("__main__", "collect"))
     tickers = [t for t in watch if len(str(t)) == 6]
     first = (dt.date.today() - dt.timedelta(days=STOCK_FLOW_START)).strftime("%Y%m%d")
     for t in tickers:
@@ -244,11 +245,15 @@ def update_stock_flows(conn, end, watch):
             time.sleep(SLEEP)
             o = stock.get_exhaustion_rates_of_foreign_investment_by_date(start, end, t)
             time.sleep(SLEEP)
-            try:
-                sh = stock.get_shorting_balance_by_date(start, end, t)
-            except Exception:
-                sh = None
-            time.sleep(SLEEP)
+            sh = None
+            if login:   # 공매도 잔고는 이틀쯤 늦게 나오고 KRX 로그인이 있어야 받아짐 → 최근 90일 중 처음 빈 날부터 다시 받아 채움
+                gap = conn.execute("SELECT MIN(date) FROM stown WHERE ticker=? AND sbal IS NULL AND date>=?", (t, str(dt.date.today() - dt.timedelta(days=90)))).fetchone()[0]
+                s0 = min(start, gap.replace("-", "")) if gap else start
+                try:
+                    sh = stock.get_shorting_balance_by_date(s0, end, t)
+                except Exception:
+                    pass
+                time.sleep(SLEEP)
         except Exception as e:
             print(f"  종목 수급 {t} 실패: {e}")
             continue
@@ -261,8 +266,11 @@ def update_stock_flows(conn, end, watch):
                 rows[d.strftime("%Y-%m-%d")] = [num(r.get("지분율")), num(r.get("한도소진률")), None, None, None]
         if sh is not None and not sh.empty:
             for d, r in sh.iterrows():
-                x = rows.setdefault(d.strftime("%Y-%m-%d"), [None, None, None, None, None])
-                x[2:] = [num(r.get("공매도잔고")), num(r.get("공매도금액")), num(r.get("비중"))]
+                d, v = d.strftime("%Y-%m-%d"), [num(r.get("공매도잔고")), num(r.get("공매도금액")), num(r.get("비중"))]
+                if d in rows:
+                    rows[d][2:] = v
+                elif not conn.execute("UPDATE stown SET sbal=?, samt=?, sratio=? WHERE date=? AND ticker=?", (*v, d, t)).rowcount:
+                    rows[d] = [None, None, *v]
         conn.executemany("INSERT OR REPLACE INTO stown VALUES (?,?,?,?,?,?,?)", [(d, t, *v) for d, v in rows.items()])
         conn.commit()
     if tickers:
@@ -359,7 +367,8 @@ def update_all(conn, end_day=None, watch=None):
 
 if __name__ == "__main__":
     sys.argv = sys.argv[:1]
-    import collect  # .env 읽기 + pykrx 로그인 + 화면 로그
+    import collect  # .env 읽기 + 화면 로그
+    collect.load_pykrx()   # KRX 로그인 (한 번만)
     import db
     c = db.connect()
     update_all(c, watch=collect.watchlist())

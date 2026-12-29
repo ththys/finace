@@ -7,7 +7,10 @@
 .env: KRX_ID, KRX_PW (pykrx 1.2+ 는 KRX 정보데이터시스템 로그인 필요) + cloud.py · publish_site.py 가 쓰는 값
 """
 import argparse
+import contextlib
 import datetime as dt
+import io
+import json
 import os
 import sys
 import time
@@ -60,9 +63,91 @@ try:
 except Exception:
     pass
 
+KRX_FAIL = os.path.join(HERE, ".krx_fail")   # 로그인이 거절된 기록 {env: .env 고친 시각, at, why}
+krx = {"ok": None, "why": ""}   # 이번 실행의 로그인 결과
+
+
+def _krx_skip():
+    """같은 비밀번호로 최근 20시간 안에 거절당했으면 그 이유 (다시 두드리면 계정이 잠길 수 있어 건너뜀). .env 를 고치면 바로 다시 해 봄"""
+    try:
+        x = json.load(open(KRX_FAIL, encoding="utf-8"))
+        if x["env"] == os.path.getmtime(os.path.join(HERE, ".env")) and time.time() - x["at"] < 20 * 3600:
+            return x["why"]
+    except Exception:
+        return None
+
+
+def load_pykrx():
+    """pykrx 를 불러오고 KRX 로그인은 실행마다 딱 한 번만 함.
+    pykrx 1.2 는 로그인이 거절되면 요청할 때마다 또 로그인해서(하루 98번, 2026-12-28) 계정이 잠길 수 있고, 거절 이유도 안 보여 줌.
+    로그인이 안 돼도 가격·수급·옵션은 받아짐 (공매도 잔고만 빠짐)"""
+    if "pykrx" in sys.modules:
+        return
+    uid, pw = os.environ.pop("KRX_ID", None), os.environ.pop("KRX_PW", None)   # import 할 때 저절로 로그인하지 않게 잠깐 뺌
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            __import__("pykrx.stock")
+    finally:
+        os.environ.update({k: v for k, v in (("KRX_ID", uid), ("KRX_PW", pw)) if v})
+    try:
+        from pykrx.website.comm import auth
+        real, url = auth.login_krx, auth.LOGIN_URL
+    except (ImportError, AttributeError):   # 로그인이 없는 pykrx (옛 버전·시험용)
+        return
+
+    def login(i, w, session=None):
+        if krx["ok"] is False:
+            return False
+        session, last = session or auth.requests.Session(), {}
+
+        def peek(resp, *a, **k):   # 서버가 준 거절 이유를 적어 둠
+            if resp.url.startswith(url):
+                try:
+                    j = resp.json()
+                    last["why"] = f"{j.get('_error_message') or '이유 없음'} ({j.get('_error_code') or '코드 없음'})".replace(i, "아이디")
+                except ValueError:
+                    last["why"] = f"KRX 응답을 읽지 못함 (HTTP {resp.status_code})"
+        session.hooks["response"].append(peek)
+        krx["ok"] = bool(real(i, w, session))
+        krx["why"] = "" if krx["ok"] else last.get("why", "이유 없음")
+        if not krx["ok"]:
+            auth.set_auth_session(None)   # 한 시간 뒤 다시 로그인하다 거절돼도 더는 안 두드림
+        return krx["ok"]
+
+    def build(i=None, w=None):
+        if krx["ok"] is False or not (i and w):
+            return None
+        ses = auth.KRXSession()
+        return ses if ses.refresh(i, w) else None
+
+    auth.login_krx, auth.build_krx_session = login, build
+    old = _krx_skip()
+    if old:
+        krx.update(ok=False, why=old)
+        print(f"KRX 로그인: 건너뜀. 지난번에 거절됨 → {old}")
+    else:
+        try:
+            auth.set_auth_session(build(uid, pw))
+        except Exception as e:   # 인터넷·KRX 사이트 문제는 거절이 아니라서 다음 실행 때 다시 함
+            krx.update(ok=False, why="")
+            print(f"KRX 로그인: 사이트에 연결하지 못함 ({type(e).__name__})")
+        if krx["ok"]:
+            print("KRX 로그인 완료")
+            if os.path.exists(KRX_FAIL):
+                os.remove(KRX_FAIL)
+        elif krx["why"]:
+            print(f"KRX 로그인 거절됨 → {krx['why']}")
+            json.dump({"env": os.path.getmtime(os.path.join(HERE, ".env")), "at": time.time(), "why": krx["why"]}, open(KRX_FAIL, "w", encoding="utf-8"), ensure_ascii=False)
+    if krx["ok"] is False:
+        print("  → 로그인 없이 계속 받아요. 가격·수급·옵션은 그대로 받고, 공매도 잔고만 빠져요.")
+        if krx["why"]:
+            print("  → 고치려면 data.krx.co.kr 에서 직접 로그인해 보고, 비밀번호를 바꿨으면 이 폴더 .env 의 KRX_PW 도 바꿔 주세요.")
+
+
 class _LazyStock:
-    """pykrx 는 import 할 때 KRX 에 로그인함 → 처음 쓸 때 import (받을 게 없으면 로그인도 안 함)"""
+    """pykrx 는 처음 쓸 때 불러옴 (받을 게 없으면 KRX 로그인도 안 함)"""
     def __getattr__(self, name):
+        load_pykrx()
         from pykrx import stock as real
         globals()["stock"] = real
         return getattr(real, name)
