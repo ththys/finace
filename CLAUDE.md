@@ -66,14 +66,14 @@ Firebase (Auth + Firestore) = 개인 데이터만: 로그인(구글), 관심종�
 - 집 PC는 `updater.py` 의 RAW 주소와 FILES 목록으로만 새 코드를 받는다. **dashboard/ 경로나 파일 이름을 바꾸지 않는다.**
   새 .py 를 추가하면 FILES 에 넣고, 첫 실행에서는 그 파일이 아직 없을 수 있으니(옛 updater 가 모름) 없어도 죽지 않게 한다.
   배치(.bat)는 자동으로 안 바뀐다 (NEW_ONLY 는 없을 때만 생성). 배치가 부르는 이름: `updater.py`, `collect.py`, `reports.py`.
-- collect.py 를 직접 실행하면(__main__): 평일 16시 전이면 오늘 대신 직전 거래일까지만 받음(settled_day, 기다리지 않음), 마지막 완료(.last_full)가 최근 장 마감 자료 시각(평일 16시) 뒤면 KRX 로그인부터 전부 건너뜀(up_to_date, --force 로 강제), pykrx 는 처음 쓸 때 import(_LazyStock), `.running`(pid) 으로 겹쳐 돌기 방지(살아 있는 다른 실행이 있으면 끝날 때까지 기다림, 죽은 표시는 무시),
+- collect.py 를 직접 실행하면(__main__): 평일 16시 전이면 오늘 대신 직전 거래일까지만 받음(settled_day, 기다리지 않음), 마지막 완료(.last_full)가 최근 장 마감 자료 시각(평일 16시) 뒤면 전부 건너뜀(up_to_date, --force 로 강제), pykrx 는 처음 쓸 때 import(_LazyStock), `.running`(pid) 으로 겹쳐 돌기 방지(살아 있는 다른 실행이 있으면 끝날 때까지 기다림, 죽은 표시는 무시),
   자동 실행이 없으면 시작프로그램(kospi_update.cmd)과 매일 18시 작업을 만들어 둠(관리자 권한 불필요).
 - 집 PC에 직접 들어가 볼 수 없는 때가 많다. 실패해도 다음 단계가 돌게(collect.step), 화면 출력은 `last_run.log` 에도 남는다.
-- KRX 로그인은 collect.load_pykrx 가 실행마다 **한 번만** 한다(pykrx 는 거절되면 요청마다 또 로그인해서 하루 98번 두드린 적 있음, 2026-12-28 → 계정 잠김 위험). 거절 이유를 화면·last_run.log 에 찍고 .krx_fail 에 적어, .env 를 고치거나 20시간이 지나기 전엔 다시 안 함. 로그인이 안 돼도 가격·수급·옵션은 받아지고 공매도 잔고만 빠지며, 다시 로그인되면 빈 날부터 채운다. KRX·네이버는 요청 사이에 SLEEP 을 둔다 (줄이면 차단될 수 있음).
+- KRX 는 로그인하지 않는다(collect.load_pykrx). KRX 가 2026-12-25 부터 통계를 로그인 없이 열고 데이터 상품 구매 이력이 없는 회원 정보를 지움(그 뒤 로그인은 CD005 아이디 미존재). pykrx 는 KRX_ID 가 보이면 요청마다 로그인을 시도하므로 환경 변수에서 뺀다. 같은 공지에 자동 수집·무단 배포 금지 안내가 있음(사용자에게 알림, 2026-12-29). 공매도 잔고는 이틀쯤 늦게 나와 최근 90일의 빈 날부터 다시 받는다. KRX·네이버는 요청 사이에 SLEEP 을 둔다 (줄이면 차단될 수 있음).
 - GitHub 올리기는 git 없이 API 로: 바뀐 파일만, 1분 70개·1회 440개 제한(나머지는 다음 실행), 커밋 작성자는 site-bot.
   publish 는 data/** 만 올린다 (index.html·web 은 건드리지 않음). 원격에 남은 옛 파일은 지우지 않는다.
 - `backfill_high_low` 는 예전에 고가·저가 없이 받은 날짜를 채우는 임시 작업(한 번에 700일, 사이트 올린 뒤에 돎). 2026-11-15 기준 약 2,000일 남음(2007~2014). 다 채워지면 지워도 된다.
-- .env (집 PC에만): KRX_ID, KRX_PW, FIREBASE_API_KEY, FIREBASE_PROJECT_ID, JOURNAL_EMAIL, JOURNAL_PASSWORD, GITHUB_TOKEN, DRIVE_EXPORT_DIR(DB 백업 폴더, 선택)
+- .env (집 PC에만): FIREBASE_API_KEY, FIREBASE_PROJECT_ID, JOURNAL_EMAIL, JOURNAL_PASSWORD, GITHUB_TOKEN, DRIVE_EXPORT_DIR(DB 백업 폴더, 선택)
 - Claude Code 분석: 집 PC kospi 폴더에서 `Claude_분석.bat` → Claude Code. 안내는 dashboard/kospi_claude.md(collect.setup_claude_code 가 PC 의 CLAUDE.md 로 복사), 대화 메모는 PC 의 notes/ (저장소에 안 올라감). 사이트 연결은 ask_server.py(사이트 주소에서 온 JSON 요청만, localhost 만). **로그인 때 자동으로 켜지 않는다**(2026-12-05 사용자 요청): 사이트에서 [Claude에게 묻기]·보내기를 누를 때 `kospi-ask://` 주소(HKCU\Software\Classes, ask_server.setup_launch 가 등록·시작프로그램 kospi_ask.cmd 는 지움)로 켜지고, 사이트가 5분마다 /ping, 12분 동안 요청이 없고 답하는 중이 아니면 스스로 꺼짐(idle_watch).
 - 리포트 버튼: 집 PC가 `publish_site.setup_actions()` 로 저장소 Secrets 4개와 `state/gh` 토큰을 한 번 넣는다 (토큰에 Actions·Secrets 읽기·쓰기 권한 필요).
 

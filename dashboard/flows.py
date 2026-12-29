@@ -3,7 +3,7 @@
 python flows.py          # 이것만 따로 실행 (진단 출력 포함)
 
 받는 것
-  KRX (pykrx 로그인 세션 재사용)
+  KRX (pykrx, 로그인 없이)
     - 투자자별 순매수 (코스피/코스닥, 외국인·개인·기관·연기금 등) 2014년~
     - 레버리지·인버스 ETF 순자산, 상장주식수 → 자금 유출입
     - VKOSPI (V-KOSPI 선물 화면의 기초자산 값) 최근 1년~
@@ -232,7 +232,6 @@ def update_fundamentals(conn, days):
 def update_stock_flows(conn, end, watch):
     """관심종목만: 투자자별 순매수, 외국인 지분율, 공매도 잔고"""
     from pykrx import stock
-    login = not any(getattr(sys.modules.get(m), "krx", {}).get("ok") is False for m in ("__main__", "collect"))
     tickers = [t for t in watch if len(str(t)) == 6]
     first = (dt.date.today() - dt.timedelta(days=STOCK_FLOW_START)).strftime("%Y%m%d")
     for t in tickers:
@@ -245,15 +244,13 @@ def update_stock_flows(conn, end, watch):
             time.sleep(SLEEP)
             o = stock.get_exhaustion_rates_of_foreign_investment_by_date(start, end, t)
             time.sleep(SLEEP)
-            sh = None
-            if login:   # 공매도 잔고는 이틀쯤 늦게 나오고 KRX 로그인이 있어야 받아짐 → 최근 90일 중 처음 빈 날부터 다시 받아 채움
-                gap = conn.execute("SELECT MIN(date) FROM stown WHERE ticker=? AND sbal IS NULL AND date>=?", (t, str(dt.date.today() - dt.timedelta(days=90)))).fetchone()[0]
-                s0 = min(start, gap.replace("-", "")) if gap else start
-                try:
-                    sh = stock.get_shorting_balance_by_date(s0, end, t)
-                except Exception:
-                    pass
-                time.sleep(SLEEP)
+            # 공매도 잔고는 이틀쯤 늦게 나옴 → 최근 90일 중 처음 빈 날부터 다시 받아 채움
+            gap = conn.execute("SELECT MIN(date) FROM stown WHERE ticker=? AND sbal IS NULL AND date>=?", (t, str(dt.date.today() - dt.timedelta(days=90)))).fetchone()[0]
+            try:
+                sh = stock.get_shorting_balance_by_date(min(start, gap.replace("-", "")) if gap else start, end, t)
+            except Exception:
+                sh = None
+            time.sleep(SLEEP)
         except Exception as e:
             print(f"  종목 수급 {t} 실패: {e}")
             continue
@@ -368,7 +365,7 @@ def update_all(conn, end_day=None, watch=None):
 if __name__ == "__main__":
     sys.argv = sys.argv[:1]
     import collect  # .env 읽기 + 화면 로그
-    collect.load_pykrx()   # KRX 로그인 (한 번만)
+    collect.load_pykrx()
     import db
     c = db.connect()
     update_all(c, watch=collect.watchlist())
