@@ -1,5 +1,5 @@
 {
-"updated": "2026-12-31 02:40",
+"updated": "2027-01-01 02:54",
 "items": [
 {
 "t": "한양증권, 신용융자·주식담보대출 금리 우대 이벤트 실시",
@@ -29,19 +29,19 @@
 "first": "2026-12-29"
 },
 {
-"t": "한양증권, 신용융자·주식담보대출 연 4.79% 적용…180일간 우대금리",
+"t": "한양증권, 비대면 고객 신용융자·담보대출 금리 연 4.79%로 우대",
 "d": "2026-12-28",
-"src": "뉴스톱",
-"url": "https://news.google.com/rss/articles/CBMiXkFVX3lxTFBLU3AzQXhwR1plclFld1VUOEQxWDJwdnpSS2JzNWFvVDY1aXZ0Y1VmbXZaMWhMNEQtM0Njck51RGhRRUFucC1INWsxYnJvMHJncl9tdFVGTWk4Smp0Q3c?oc=5",
+"src": "서울경제TV",
+"url": "https://news.google.com/rss/articles/CBMiZEFVX3lxTE15eS1fMDQ4Q0NsN0JPZlJPLXA4cWdjQTVmRXMwSkFyOUJGUEJ6NFhkbFE3U21scXRxYlVmdVVjSEN5YXg2THFfRjNLcjE1NC0yMzZMT0lGOUJOMEdzNlVjN182dEc?oc=5",
 "broker": "한양증권",
 "rate": 4.79,
 "first": "2026-12-29"
 },
 {
-"t": "한양증권, 비대면 고객 신용융자·담보대출 금리 연 4.79%로 우대",
+"t": "한양증권, 신용융자·주식담보대출 연 4.79% 적용…180일간 우대금리",
 "d": "2026-12-28",
-"src": "서울경제TV",
-"url": "https://news.google.com/rss/articles/CBMiZEFVX3lxTE15eS1fMDQ4Q0NsN0JPZlJPLXA4cWdjQTVmRXMwSkFyOUJGUEJ6NFhkbFE3U21scXRxYlVmdVVjSEN5YXg2THFfRjNLcjE1NC0yMzZMT0lGOUJOMEdzNlVjN182dEc?oc=5",
+"src": "뉴스톱",
+"url": "https://news.google.com/rss/articles/CBMiXkFVX3lxTFBLU3AzQXhwR1plclFld1VUOEQxWDJwdnpSS2JzNWFvVDY1aXZ0Y1VmbXZaMWhMNEQtM0Njck51RGhRRUFucC1INWsxYnJvMHJncl9tdFVGTWk4Smp0Q3c?oc=5",
 "broker": "한양증권",
 "rate": 4.79,
 "first": "2026-12-29"
@@ -56,28 +56,10 @@
 "first": "2026-12-29"
 },
 {
-"t": "한양증권, 신용·대출 금리 우대 이벤트...180일간 연 4.79%",
-"d": "2026-12-28",
-"src": "메트로신문",
-"url": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE51ZmFtNV9OTG9DQ081eHU5Q21HR3lfbHJOYzVLM1dWZEd0d0JXVVhqbEdHaVFPaUtxaDlDekg5UUZ2TndTNkxqSU5xQkFtUmpiS1I1MG9SdjF4VnhnZ3Mwag?oc=5",
-"broker": "한양증권",
-"rate": 4.79,
-"first": "2026-12-29"
-},
-{
 "t": "한양증권, 신용·대출 금리 우대…180일간 연 4.79%",
 "d": "2026-12-28",
 "src": "파이낸셜투데이",
 "url": "https://news.google.com/rss/articles/CBMiakFVX3lxTE1waThtZmVmX0NaenpZeVJmV0RSM1l4akJVUjdEZEFka1UwdmRTVzJocmlzaHV0RTk2MXQ2STRoLUhHb0FtV1NTemdTYlkyOTU0TGgzMkFRZGFkb1diSENjbzZrVjlTclk3M0HSAW5BVV95cUxQdlo3WTVJajNiTXdKTm9ZSXl3QlJISzdNdkhpZklpQ202ZjNEMWFYRXNjTEFMOGtMQXU0MXJMMnFmUkdjc3UwTUZremhXNkY0YWQtYmNQOF9aMmlqUHpRX1pxN1JmVXVmUUc4V0ZqUQ?oc=5",
-"broker": "한양증권",
-"rate": 4.79,
-"first": "2026-12-29"
-},
-{
-"t": "한양증권, 신용·담보대출 금리 인하 이벤트...180일간 연 4.79%",
-"d": "2026-12-28",
-"src": "핀포인트뉴스",
-"url": "https://news.google.com/rss/articles/CBMic0FVX3lxTE5RR3Y5MU9OSHNlejZJZjZTOHhjQUVIS1NoT0RlSVlHNENNTHR3c180TVBnaGM4MURMdklXMXhEaFhEYXZEcmdzSHpGWlVnQVpQUFJFNGpsTXlVS2VUQVJ0Rm1RRDludmlXdkg4M0dwTUdfajA?oc=5",
 "broker": "한양증권",
 "rate": 4.79,
 "first": "2026-12-29"
@@ -134,6 +116,24 @@
 "url": "https://news.google.com/rss/articles/CBMicEFVX3lxTE9PS3pXRjNxZmsyWWZ6ZnA3R0R5ak5IQ2xKbmpLbkFyQ2Z0SlVtTnFtWnhGdVpZaTM2UTE2QzFrbEJCWFVXdmRrdl9mOEVWd0ktMUNPR1B2NG94TzJfdk5WMjJaUHJkYUwzaTNhMWM5NFnSAXRBVV95cUxOQTVnbDFvN2VKM3RDWUZBRUZBUzV1UU9yX2tjYUtYZUJmbHhWT0pvRnUwWnMtd2J3VVdEUTJuaGJyQUtPOW1pcm9HMTkzenRNYmc2LWYycjl6RWZiSmQ4ck0wUXFmX2pOSElvaHo2MURDRVV6bw?oc=5",
 "broker": "한양증권",
 "rate": null,
+"first": "2026-12-29"
+},
+{
+"t": "한양증권, 신용·대출 금리 우대 이벤트...180일간 연 4.79%",
+"d": "2026-12-28",
+"src": "메트로신문",
+"url": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE51ZmFtNV9OTG9DQ081eHU5Q21HR3lfbHJOYzVLM1dWZEd0d0JXVVhqbEdHaVFPaUtxaDlDekg5UUZ2TndTNkxqSU5xQkFtUmpiS1I1MG9SdjF4VnhnZ3Mwag?oc=5",
+"broker": "한양증권",
+"rate": 4.79,
+"first": "2026-12-29"
+},
+{
+"t": "한양증권, 신용·담보대출 금리 인하 이벤트...180일간 연 4.79%",
+"d": "2026-12-28",
+"src": "핀포인트뉴스",
+"url": "https://news.google.com/rss/articles/CBMic0FVX3lxTE5RR3Y5MU9OSHNlejZJZjZTOHhjQUVIS1NoT0RlSVlHNENNTHR3c180TVBnaGM4MURMdklXMXhEaFhEYXZEcmdzSHpGWlVnQVpQUFJFNGpsTXlVS2VUQVJ0Rm1RRDludmlXdkg4M0dwTUdfajA?oc=5",
+"broker": "한양증권",
+"rate": 4.79,
 "first": "2026-12-29"
 },
 {
